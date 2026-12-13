@@ -438,6 +438,8 @@ async def create_reminders(
     recurring = payload.repeat or payload.weekly_count > 1
     recurrence_period = payload.recurrence_period or RecurrencePeriod.WEEKLY
     if payload.repeat:
+        if payload.recurrence_end_date is not None:
+            raise HTTPException(422, "recurrence end date is not supported yet")
         assert payload.recurrence_count is not None
         occurrence_count = payload.recurrence_count
     else:

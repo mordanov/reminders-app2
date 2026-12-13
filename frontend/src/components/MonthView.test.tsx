@@ -14,7 +14,6 @@ const reminder: Reminder = {
   due_at: null,
   day_order: 0,
   completed: false,
-  recurrence_end_date: null,
   version: 1,
   tag_ids: [],
   created_at: "2026-09-01T00:00:00Z",

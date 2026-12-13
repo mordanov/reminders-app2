@@ -1,4 +1,5 @@
 import { addDays, parseDate, reminderDateKey, toDateKey } from "../lib/date";
+import { ApiError } from "../types";
 import type {
   Calendar,
   Category,
@@ -114,7 +115,6 @@ function initialState(): DemoState {
       due_at: null,
       day_order: 0,
       completed: false,
-      recurrence_end_date: null,
       version: 1,
       tag_ids: ["tag-focus"],
       created_at: now.toISOString(),
@@ -128,7 +128,6 @@ function initialState(): DemoState {
       due_at: null,
       day_order: 1,
       completed: true,
-      recurrence_end_date: null,
       version: 1,
       tag_ids: ["tag-home"],
       created_at: now.toISOString(),
@@ -142,7 +141,6 @@ function initialState(): DemoState {
       due_at: timed(1, 11),
       day_order: null,
       completed: false,
-      recurrence_end_date: null,
       version: 1,
       tag_ids: ["tag-meeting"],
       created_at: now.toISOString(),
@@ -156,7 +154,6 @@ function initialState(): DemoState {
       due_at: null,
       day_order: 0,
       completed: false,
-      recurrence_end_date: null,
       version: 1,
       tag_ids: [],
       created_at: now.toISOString(),
@@ -170,7 +167,6 @@ function initialState(): DemoState {
       due_at: timed(5, 13),
       day_order: null,
       completed: false,
-      recurrence_end_date: null,
       version: 1,
       tag_ids: ["tag-home"],
       created_at: now.toISOString(),
@@ -361,6 +357,9 @@ export const demoApi = {
   },
   async createReminder(payload: ReminderCreatePayload): Promise<{ items: Reminder[]; warnings: string[] }> {
     const warnings: string[] = [];
+    if (payload.repeat && payload.recurrence_end_date != null) {
+      throw new ApiError(422, "recurrence end date is not supported yet");
+    }
     const count = payload.repeat ? payload.recurrence_count ?? 2 : 1;
     const seriesId = payload.repeat ? uid("series") : null;
     const items = Array.from({ length: count }, (_, offset) => {
@@ -388,7 +387,6 @@ export const demoApi = {
         recurrence_period: payload.repeat ? period : null,
         recurrence_index: payload.repeat ? offset : null,
         recurrence_count: payload.repeat ? count : null,
-        recurrence_end_date: payload.repeat ? payload.recurrence_end_date : null,
         version: 1,
         tag_ids: payload.tag_ids,
         created_at: new Date().toISOString(),

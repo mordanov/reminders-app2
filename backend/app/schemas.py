@@ -70,14 +70,8 @@ class ReminderCreate(BaseModel):
     repeat: bool = False
     recurrence_period: RecurrencePeriod | None = None
     recurrence_end_date: date | None = None
+    recurrence_count: int | None = Field(default=None, ge=2, le=100)
     weekly_count: int = Field(default=1, ge=1, le=100)
-
-    @model_validator(mode="before")
-    @classmethod
-    def reject_recurrence_count(cls, value: object) -> object:
-        if isinstance(value, dict) and "recurrence_count" in value:
-            raise ValueError("recurrence count is output only")
-        return value
 
     @model_validator(mode="after")
     def validate_due_shape(self) -> ReminderCreate:
@@ -87,10 +81,15 @@ class ReminderCreate(BaseModel):
             self.due_at is None or self.due_date is not None
         ):
             raise ValueError("DATETIME reminders require due_at and forbid due_date")
-        if self.repeat and (self.recurrence_period is None or self.recurrence_end_date is None):
-            raise ValueError("repeated reminders require a period and end date")
+        if self.repeat and (
+            self.recurrence_period is None
+            or (self.recurrence_end_date is None and self.recurrence_count is None)
+        ):
+            raise ValueError("repeated reminders require a period and end date or count")
         if not self.repeat and (
-            self.recurrence_period is not None or self.recurrence_end_date is not None
+            self.recurrence_period is not None
+            or self.recurrence_end_date is not None
+            or self.recurrence_count is not None
         ):
             raise ValueError("recurrence fields require repeat=true")
         return self
@@ -119,7 +118,6 @@ class ReminderOut(APIModel):
     recurrence_period: RecurrencePeriod | None
     recurrence_index: int | None
     recurrence_count: int | None
-    recurrence_end_date: date | None
     version: int
     tag_ids: list[uuid.UUID] = Field(default_factory=list)
     created_at: datetime

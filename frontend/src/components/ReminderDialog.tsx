@@ -108,7 +108,7 @@ export function ReminderDialog({
         tag_ids: value.tag_ids,
       };
       if (!value.repeat) return api.createReminder({ ...payload, repeat: false });
-      if (value.recurrence_period === null || value.recurrence_count === null) {
+      if (value.recurrence_period === null || value.recurrence_count == null) {
         throw new Error("Recurrence period and count are required");
       }
       return api.createReminder({

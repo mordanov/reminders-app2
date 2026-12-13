@@ -33,9 +33,9 @@ _Avoid_: schedule, repeat text
 
 **Recurrence end date**:
 The final calendar date on which an occurrence may be created. It is inclusive, applies
-to the selected recurrence period, and is used by the UI instead of a user-entered
-occurrence count. The create contract requires it for repeated reminders; output also
-retains the occurrence count.
+to the selected recurrence period, and is intended to replace the user-entered
+occurrence count. During the staged rollout, the create schema also accepts legacy
+count-based repeats; generation still requires a count until the end-date migration.
 _Avoid_: repeat count, until date, number of repetitions
 
 **Timed reminder interval**:

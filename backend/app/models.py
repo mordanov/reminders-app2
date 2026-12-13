@@ -174,7 +174,6 @@ class Reminder(Base, TimestampMixin, SoftDeleteMixin):
     )
     recurrence_index: Mapped[int | None] = mapped_column(Integer)
     recurrence_count: Mapped[int | None] = mapped_column(Integer)
-    recurrence_end_date: Mapped[date | None] = mapped_column(Date)
     version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     __mapper_args__ = {"version_id_col": version}
 

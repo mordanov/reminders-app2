@@ -71,7 +71,6 @@ describe("date utilities", () => {
       due_at: null,
       day_order: 0,
       completed: false,
-      recurrence_end_date: null,
       version: 1,
       tag_ids: [],
       created_at: "2026-08-20T10:00:00Z",

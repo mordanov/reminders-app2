@@ -43,7 +43,6 @@ export interface Reminder {
   recurrence_period?: RecurrencePeriod | "WEEKLY" | null;
   recurrence_index?: number | null;
   recurrence_count?: number | null;
-  recurrence_end_date: string | null;
   version: number;
   tag_ids: string[];
   created_at: string;
@@ -89,12 +88,16 @@ export interface ReminderDraft {
   tag_ids: string[];
   repeat: boolean;
   recurrence_period: RecurrencePeriod | null;
-  recurrence_end_date: string | null;
+  recurrence_end_date?: string | null;
+  recurrence_count?: number | null;
 }
 
-export type ReminderCreatePayload = Omit<ReminderDraft, "repeat" | "recurrence_period" | "recurrence_end_date"> & (
-  | { repeat: false; recurrence_period?: never; recurrence_end_date?: never }
-  | { repeat: true; recurrence_period: RecurrencePeriod; recurrence_end_date: string }
+export type ReminderCreatePayload = Omit<ReminderDraft, "repeat" | "recurrence_period" | "recurrence_end_date" | "recurrence_count"> & (
+  | { repeat: false; recurrence_period?: never; recurrence_end_date?: never; recurrence_count?: never }
+  | ({ repeat: true; recurrence_period: RecurrencePeriod } & (
+    | { recurrence_end_date: string; recurrence_count?: number }
+    | { recurrence_end_date?: string; recurrence_count: number }
+  ))
 );
 
 export interface SearchFilters {
