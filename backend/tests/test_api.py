@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, date, datetime, timedelta
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -10,12 +12,14 @@ from pydantic import ValidationError
 from app.schemas import ReminderCreate
 
 
-async def create_calendar(client: AsyncClient, headers: dict[str, str], name: str = "Work") -> dict:
+async def create_calendar(
+    client: AsyncClient, headers: dict[str, str], name: str = "Work"
+) -> dict[str, Any]:
     response = await client.post(
         "/api/calendars", headers=headers, json={"name": name, "color": "#FFFFFF"}
     )
     assert response.status_code == 201, response.text
-    return response.json()
+    return cast(dict[str, Any], response.json())
 
 
 def utc_instant(value: str) -> datetime:
@@ -1331,3 +1335,87 @@ async def test_recurrence_end_must_include_first_weekday(
                 .date()
             )
             assert local_date.isoformat() == end
+
+
+def notebook_tab(position: int) -> dict[str, object]:
+    return {
+        "id": str(uuid.UUID(int=position + 101)),
+        "title": f"Tab {position + 1}",
+        "content": f"<p>Content {position + 1}</p>",
+        "position": position,
+    }
+
+
+async def create_notebook(
+    client: AsyncClient, headers: dict[str, str]
+) -> dict[str, Any]:
+    response = await client.post("/api/notebooks", headers=headers, json={"title": "Notes"})
+    assert response.status_code == 201, response.text
+    return cast(dict[str, Any], response.json())
+
+
+async def test_notebook_creation_returns_one_default_tab(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    notebook = await create_notebook(client, alice_headers)
+
+    tabs = notebook.get("tabs", [])
+    assert len(tabs) == 1
+    tab = tabs[0]
+    uuid.UUID(tab["id"])
+    assert tab == {
+        "id": tab["id"],
+        "title": "Страница 1",
+        "content": "",
+        "position": 0,
+    }
+
+
+async def test_notebook_tabs_are_persisted_and_stale_updates_conflict(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    notebook = await create_notebook(client, alice_headers)
+    tabs = [notebook_tab(0), notebook_tab(1)]
+
+    updated = await client.patch(
+        f"/api/notebooks/{notebook['id']}",
+        headers=alice_headers,
+        json={"version": notebook["version"], "tabs": tabs},
+    )
+
+    assert updated.status_code == 200, updated.text
+
+    stale = await client.patch(
+        f"/api/notebooks/{notebook['id']}",
+        headers=alice_headers,
+        json={"version": notebook["version"], "tabs": [notebook_tab(0)]},
+    )
+    assert stale.status_code == 409, stale.text
+    assert updated.json().get("tabs") == tabs
+    assert updated.json()["content"] == tabs[0]["content"]
+
+
+@pytest.mark.parametrize(
+    "tabs",
+    [
+        pytest.param([], id="empty"),
+        pytest.param([notebook_tab(position) for position in range(21)], id="too-many"),
+        pytest.param(
+            [notebook_tab(0), {**notebook_tab(1), "id": notebook_tab(0)["id"]}],
+            id="duplicate-ids",
+        ),
+        pytest.param([notebook_tab(0), {**notebook_tab(1), "position": 2}], id="position-gap"),
+    ],
+)
+async def test_notebook_tabs_reject_invalid_updates(
+    client: AsyncClient, alice_headers: dict[str, str], tabs: list[dict[str, object]]
+) -> None:
+    notebook = await create_notebook(client, alice_headers)
+
+    response = await client.patch(
+        f"/api/notebooks/{notebook['id']}",
+        headers=alice_headers,
+        json={"version": notebook["version"], "tabs": tabs},
+    )
+
+    assert response.status_code == 422, response.text

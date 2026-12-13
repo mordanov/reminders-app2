@@ -4,9 +4,11 @@
 
 ## Notebook tab contract staging
 
-The frontend declares an optional `Notebook.tabs` and the backend defines standalone tab
-and validated tab-list schemas. Current notebook endpoints, demo storage, and ORM rows
-still exchange `content` only; no tab field is handled or returned until later rollout.
+The frontend declares `Notebook.tabs` and the backend defines standalone tab and validated
+tab-list schemas. Migration 0011 adds non-null JSON tabs and backfills each existing notebook
+with one stable-UUID tab containing its prior `content`. The migration leaves `content` intact.
+Notebook endpoints, demo storage, and ORM rows still exchange `content` only until later API
+and model rollout.
 
 ## Timed interval contract rollout
 

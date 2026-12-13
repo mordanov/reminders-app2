@@ -52,7 +52,8 @@ _Avoid_: event duration, end date, time range-only reminder
 
 **Notebook tab**:
 A named, ordered page inside one notebook. A notebook always contains at least one
-tab and can contain at most twenty tabs. The staged tab contract requires unique IDs,
-contiguous zero-based positions, and titles of 1–100 characters; it is not yet exposed
-by notebook endpoints or persisted.
+tab and can contain at most twenty tabs. The tab contract requires unique IDs, contiguous
+zero-based positions, and titles of 1–100 characters. Migration 0011 backfills one tab
+from each existing notebook’s content; notebook endpoints still expose only the legacy
+content field until API rollout.
 _Avoid_: notebook page, section, separate notebook
