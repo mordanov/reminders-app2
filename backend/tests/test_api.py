@@ -849,3 +849,49 @@ async def test_weekdays_weekend_start_moves_first_occurrence_to_monday(
         for item in items
     ]
     assert dates == ["2026-08-31", "2026-09-01"]
+
+
+@pytest.mark.parametrize("kind", ["DAY", "DATETIME"])
+@pytest.mark.parametrize(
+    ("end", "expected_status"),
+    [("2026-08-29", 422), ("2026-08-30", 422), ("2026-08-31", 201)],
+)
+async def test_recurrence_end_must_include_first_weekday(
+    client: AsyncClient, alice_headers: dict[str, str], kind: str, end: str, expected_status: int
+) -> None:
+    calendar = await create_calendar(client, alice_headers, "Weekend boundary")
+    response = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": kind,
+            "text": "boundary repeat",
+            **(
+                {"due_date": "2026-08-29"}
+                if kind == "DAY"
+                else {"due_at": "2026-08-29T09:00:00+02:00"}
+            ),
+            "repeat": True,
+            "recurrence_period": "WEEKDAYS",
+            "recurrence_end_date": end,
+        },
+    )
+    assert response.status_code == expected_status, response.text
+    if expected_status == 422:
+        assert response.json()["detail"] == "recurrence end must not precede first occurrence"
+        found = await client.get("/api/search?text=boundary%20repeat", headers=alice_headers)
+        assert found.json() == []
+    else:
+        items = response.json()["items"]
+        assert len(items) == 1
+        assert items[0]["recurrence_count"] == 1
+        if kind == "DAY":
+            assert items[0]["due_date"] == end
+        else:
+            local_date = (
+                datetime.fromisoformat(items[0]["due_at"])
+                .astimezone(ZoneInfo("Europe/Madrid"))
+                .date()
+            )
+            assert local_date.isoformat() == end

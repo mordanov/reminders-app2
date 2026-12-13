@@ -33,8 +33,8 @@ _Avoid_: schedule, repeat text
 
 **Recurrence end date**:
 The final calendar date on which an occurrence may be created. It is inclusive, applies
-to the selected recurrence period, and is persisted on every occurrence. The server
-derives the count (1–1000) from this date. During the staged rollout, the create schema
+to the selected recurrence period, and is persisted on every occurrence. It must include
+the period-adjusted first occurrence. The server derives the count (1–1000) from this date. During the staged rollout, the create schema
 also accepts legacy count-based repeats, but not a count and end date together.
 The alternate `weekly_count` input is restricted to its default of 1.
 _Avoid_: repeat count, until date, number of repetitions

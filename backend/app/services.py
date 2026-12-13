@@ -144,6 +144,8 @@ def recurrence_dates_through(start: date, period: RecurrencePeriod, end: date) -
         except OverflowError, ValueError:
             return dates
         if candidate > end:
+            if not dates:
+                raise HTTPException(422, "recurrence end must not precede first occurrence")
             return dates
         if index == MAX_RECURRENCE_OCCURRENCES:
             raise HTTPException(422, "recurrence exceeds 1000 occurrences")
