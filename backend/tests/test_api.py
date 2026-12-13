@@ -4,6 +4,9 @@ from datetime import date
 
 import pytest
 from httpx import AsyncClient
+from pydantic import ValidationError
+
+from app.schemas import ReminderCreate
 
 
 async def create_calendar(client: AsyncClient, headers: dict[str, str], name: str = "Work") -> dict:
@@ -130,6 +133,37 @@ async def test_tags_weekly_reminders_search_and_stale_version(
         },
     )
     assert sunday.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("fields", "valid"),
+    [
+        ({"recurrence_count": 3}, True),
+        ({"recurrence_end_date": "2026-08-26"}, True),
+        ({"recurrence_count": 3, "recurrence_end_date": None}, True),
+        ({"recurrence_count": None, "recurrence_end_date": "2026-08-26"}, True),
+        ({"recurrence_count": 3, "recurrence_end_date": "2026-08-26"}, False),
+        ({"recurrence_end_date": "2026-08-26", "recurrence_period": None}, False),
+        ({}, False),
+    ],
+)
+def test_repeated_reminders_require_exactly_one_recurrence_bound(
+    fields: dict[str, object], valid: bool
+) -> None:
+    payload = {
+        "calendar_id": "00000000-0000-0000-0000-000000000001",
+        "kind": "DAY",
+        "text": "task",
+        "due_date": "2026-08-24",
+        "repeat": True,
+        "recurrence_period": "DAILY",
+        **fields,
+    }
+    if valid:
+        ReminderCreate(**payload)
+    else:
+        with pytest.raises(ValidationError):
+            ReminderCreate(**payload)
 
 
 @pytest.mark.parametrize("repeat", [False, True])

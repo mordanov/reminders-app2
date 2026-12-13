@@ -68,11 +68,18 @@ describe("HTTP API contract", () => {
     type Payload = Base & (
       | { repeat: false; recurrence_period?: never; recurrence_end_date?: never; recurrence_count?: never }
       | ({ repeat: true; recurrence_period: RecurrencePeriod } & (
-        | { recurrence_end_date: string; recurrence_count?: number }
-        | { recurrence_end_date?: string; recurrence_count: number }
+        | { recurrence_end_date: string; recurrence_count?: never }
+        | { recurrence_end_date?: never; recurrence_count: number }
       ))
     );
     expectTypeOf<Parameters<typeof httpApi.createReminder>[0]>().toEqualTypeOf<Payload>();
+    type BothBounds = Base & {
+      repeat: true;
+      recurrence_period: RecurrencePeriod;
+      recurrence_end_date: string;
+      recurrence_count: number;
+    };
+    expectTypeOf<BothBounds>().not.toMatchTypeOf<ReminderCreatePayload>();
   });
 
   const fetchMock = vi.fn();

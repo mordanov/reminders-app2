@@ -95,8 +95,8 @@ export interface ReminderDraft {
 export type ReminderCreatePayload = Omit<ReminderDraft, "repeat" | "recurrence_period" | "recurrence_end_date" | "recurrence_count"> & (
   | { repeat: false; recurrence_period?: never; recurrence_end_date?: never; recurrence_count?: never }
   | ({ repeat: true; recurrence_period: RecurrencePeriod } & (
-    | { recurrence_end_date: string; recurrence_count?: number }
-    | { recurrence_end_date?: string; recurrence_count: number }
+    | { recurrence_end_date: string; recurrence_count?: never }
+    | { recurrence_end_date?: never; recurrence_count: number }
   ))
 );
 

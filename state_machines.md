@@ -18,8 +18,8 @@
 ## Recurrence series
 
 **States:** created, partially modified, partially deleted, fully deleted  
-**Initial:** created; the create schema requires a recurrence period and either an end
-date or a count, and requires `weekly_count` to remain 1. Generation remains
+**Initial:** created; the create schema requires a recurrence period and exactly one
+of end date or count, and requires `weekly_count` to remain 1. Generation remains
 count-based until the planned follow-up.
 
 **Transitions:**

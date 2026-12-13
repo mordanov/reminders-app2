@@ -83,9 +83,11 @@ class ReminderCreate(BaseModel):
             raise ValueError("DATETIME reminders require due_at and forbid due_date")
         if self.repeat and (
             self.recurrence_period is None
-            or (self.recurrence_end_date is None and self.recurrence_count is None)
+            or (self.recurrence_end_date is None) == (self.recurrence_count is None)
         ):
-            raise ValueError("repeated reminders require a period and end date or count")
+            raise ValueError(
+                "repeated reminders require a period and exactly one of end date or count"
+            )
         if not self.repeat and (
             self.recurrence_period is not None
             or self.recurrence_end_date is not None

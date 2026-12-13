@@ -4,10 +4,10 @@
 
 ## Recurring reminder creation
 
-**Contract transition:** `ReminderCreate` accepts a period with either an end date or a
-legacy count for repeats, and forbids recurrence fields for non-repeats. The legacy
-`weekly_count` must always be 1. The API and
-demo reject end-date generation until the generator and migration are implemented;
+**Contract transition:** `ReminderCreate` requires a period and exactly one of end date
+or legacy count for repeats, and forbids recurrence fields for non-repeats. The legacy
+`weekly_count` must always be 1. The API and demo reject end-date generation until
+the generator and migration are implemented;
 legacy count-based creation remains operational. End-date output and ORM persistence
 are deferred to that follow-up.
 
