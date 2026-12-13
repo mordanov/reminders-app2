@@ -25,8 +25,24 @@ _Avoid_: all occurrences, remaining after now
 <!-- source: backend/app/api.py:521 -->
 
 **Recurrence period**:
-`DAILY` advances through supported planner days (Monday-Saturday), `WEEKDAYS` advances
-Monday-Friday, `BIWEEKLY` advances by two calendar weeks, and `MONTHLY` keeps the day of
-month where possible and otherwise clamps to the month's final day.
+`DAILY` advances every calendar day, `WEEKDAYS` advances Monday-Friday, `WEEKLY` advances
+one calendar week, `BIWEEKLY` advances two calendar weeks, and `MONTHLY` keeps the day
+of month where possible and otherwise clamps to the month's final day.
 _Avoid_: schedule, repeat text
 <!-- source: backend/app/services.py:105 -->
+
+**Recurrence end date**:
+The final calendar date on which an occurrence may be created. It is inclusive, applies
+to the selected recurrence period, and is used by the UI instead of a user-entered
+occurrence count.
+_Avoid_: repeat count, until date, number of repetitions
+
+**Timed reminder interval**:
+A `DATETIME` reminder with a required local start and end. The end must be later than
+the start and the week view sorts reminders by start time.
+_Avoid_: event duration, end date, time range-only reminder
+
+**Notebook tab**:
+A named, ordered page inside one notebook. A notebook always contains at least one
+tab and can contain at most twenty tabs.
+_Avoid_: notebook page, section, separate notebook
