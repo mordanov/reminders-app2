@@ -8,7 +8,8 @@ The frontend declares `Notebook.tabs` and the backend defines standalone tab and
 tab-list schemas. Migration 0011 adds non-null JSON tabs and backfills each existing notebook
 with one stable-UUID tab containing its prior `content`. The migration leaves `content` intact.
 Notebook endpoints, demo storage, and ORM rows still exchange `content` only until later API
-and model rollout.
+and model rollout. Deploy migration 0011 only with the tab-aware API/model release; a
+migration-only deployment would let legacy content writes leave the backfilled tabs stale.
 
 ## Timed interval contract rollout
 

@@ -1391,8 +1391,13 @@ async def test_notebook_tabs_are_persisted_and_stale_updates_conflict(
         json={"version": notebook["version"], "tabs": [notebook_tab(0)]},
     )
     assert stale.status_code == 409, stale.text
-    assert updated.json().get("tabs") == tabs
-    assert updated.json()["content"] == tabs[0]["content"]
+
+    refetched = await client.get("/api/notebooks", headers=alice_headers)
+    assert refetched.status_code == 200, refetched.text
+    persisted = next(item for item in refetched.json() if item["id"] == notebook["id"])
+    assert persisted["version"] == updated.json()["version"]
+    assert persisted.get("tabs") == tabs
+    assert persisted["content"] == tabs[0]["content"]
 
 
 @pytest.mark.parametrize(
