@@ -190,6 +190,28 @@ describe("demo API", () => {
     ]);
   });
 
+  it("uses the backend earlier offset for a timed recurrence in the fall-back overlap", async () => {
+    const calendar = (await demoApi.calendars())[0];
+    const created = await demoApi.createReminder({
+      calendar_id: calendar.id,
+      kind: "DATETIME",
+      text: "Fall-back recurrence",
+      due_date: null,
+      due_at: "2026-10-24T00:30:00Z",
+      completed: false,
+      tag_ids: [],
+      repeat: true,
+      recurrence_period: "DAILY",
+      recurrence_end_date: "2026-10-26",
+    });
+
+    expect(created.items.map((item) => item.due_at)).toEqual([
+      "2026-10-24T00:30:00.000Z",
+      "2026-10-25T00:30:00.000Z",
+      "2026-10-26T01:30:00.000Z",
+    ]);
+  });
+
   it("rejects demo recurrence exceeding 1000 occurrences", async () => {
     const calendar = (await demoApi.calendars())[0];
     await expect(demoApi.createReminder({

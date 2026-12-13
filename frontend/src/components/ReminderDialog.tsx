@@ -181,7 +181,7 @@ export function ReminderDialog({
       return;
     }
     const date = (draft.kind === "DAY" ? draft.due_date : draft.due_at?.slice(0, 10)) ?? null;
-    if (!isValidDay(date) || (!draft.repeat && new Date(`${date}T00:00:00`).getDay() === 0)) {
+    if (!isValidDay(date)) {
       setError(t("invalidDate"));
       return;
     }

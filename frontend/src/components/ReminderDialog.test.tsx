@@ -37,9 +37,6 @@ describe("reminder dialog", () => {
     await user.click(screen.getByRole("button", { name: "Создать" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Введите текст.");
     await user.type(screen.getByText("Текст напоминания").closest("label")!.querySelector("textarea")!, "Plan meeting");
-    fireEvent.change(screen.getByLabelText("Дата"), { target: { value: "2026-08-30" } });
-    await user.click(screen.getByRole("button", { name: "Создать" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("Выберите понедельник–субботу.");
     fireEvent.change(screen.getByLabelText("Дата"), { target: { value: "2026-08-24" } });
 
     await user.click(screen.getByRole("radio", { name: "Со временем" }));
@@ -79,6 +76,39 @@ describe("reminder dialog", () => {
     expect(payload).not.toHaveProperty("recurrence_count");
     expect(payload.due_at).toMatch(/^2026-08-25T/);
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it.each([false, true])("allows Sunday dates when creating or editing reminders (editing=%s)", async (editing) => {
+    const user = userEvent.setup();
+    const sundayReminder = { ...dayReminder, due_date: "2026-08-30" };
+    const create = vi.spyOn(api, "createReminder").mockResolvedValue({ items: [], warnings: [] });
+    const update = vi.spyOn(api, "updateReminder").mockResolvedValue(sundayReminder);
+    renderWithClient(
+      <ReminderDialog
+        open
+        onOpenChange={vi.fn()}
+        calendars={[ownedCalendar]}
+        reminders={editing ? [sundayReminder] : []}
+        initialDate="2026-08-30"
+        reminder={editing ? sundayReminder : undefined}
+        onError={vi.fn()}
+      />,
+    );
+    if (!editing) await user.type(screen.getByRole("textbox"), "Sunday reminder");
+    await user.click(screen.getByRole("button", { name: editing ? "Сохранить" : "Создать" }));
+
+    if (editing) {
+      await waitFor(() => expect(update).toHaveBeenCalledWith(
+        sundayReminder,
+        expect.objectContaining({ due_date: "2026-08-30" }),
+        "single",
+      ));
+    } else {
+      await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({
+        due_date: "2026-08-30",
+        repeat: false,
+      })));
+    }
   });
 
   it("requires a valid recurrence end date and allows Sunday starts for repeating reminders", async () => {

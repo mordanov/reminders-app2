@@ -1,4 +1,4 @@
-import { addDays, localDateTimeValue, parseDate, reminderDateKey, toDateKey, zonedDateTimeToIso } from "../lib/date";
+import { APP_TIME_ZONE, addDays, localDateTimeValue, parseDate, reminderDateKey, toDateKey, zonedDateTimeToIso } from "../lib/date";
 import { recurrenceDatesThrough } from "../lib/recurrence";
 import { ApiError } from "../types";
 import type {
@@ -351,7 +351,9 @@ export const demoApi = {
       : null;
     const items = occurrenceDates.map((occurrenceDate, offset) => {
       const dueDate = payload.kind === "DAY" ? occurrenceDate : null;
-      const dueAt = wallClock ? zonedDateTimeToIso(`${occurrenceDate}T${wallClock}`) : null;
+      const dueAt = wallClock
+        ? zonedDateTimeToIso(`${occurrenceDate}T${wallClock}`, APP_TIME_ZONE, "earlier")
+        : null;
       if (state.reminders.some((item) => item.calendar_id === payload.calendar_id && item.text === payload.text && item.due_date === dueDate && item.due_at === dueAt)) {
         warnings.push(`duplicate allowed for occurrence ${offset + 1}`);
       }

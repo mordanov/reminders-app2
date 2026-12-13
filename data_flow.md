@@ -12,8 +12,8 @@ demo derives occurrences through the inclusive end date and enforces the 1,000-r
 **Source:** Reminder dialog -> `POST /api/reminders` with `ReminderCreate`.  
 **Sink:** PostgreSQL `reminders` and `reminder_tags` rows plus the HTTP creation result and SSE event.  
 **Transformations:**
-1. The dialog validates a period, valid end date, and end date on or after the start; repeating starts may be Sundays, while non-repeating reminders still reject them. The API validates calendar access, tags, due shape, and recurrence bounds (including legacy 2–100 counts).
-2. Generate 1–1000 recurrence dates or local wall-clock times; daily includes Sundays, weekly advances by seven days, weekdays skip weekends including the first occurrence, and monthly dates clamp to the last day. Reject an end before the first occurrence and DST gaps.
+1. The dialog validates reminder dates, a period, and an end date on or after the start; Sunday dates are accepted for both repeating and non-repeating reminders. The API validates calendar access, tags, due shape, and recurrence bounds (including legacy 2–100 counts).
+2. Generate 1–1000 recurrence dates or local wall-clock times; daily includes Sundays, weekly advances by seven days, weekdays skip weekends including the first occurrence, and monthly dates clamp to the last day. Timed recurrences preserve wall-clock time, resolve fall-back ambiguity to the earlier offset, and reject DST gaps.
 3. Assign one series UUID, recurrence index, derived count, end date, and period to every generated reminder. Legacy count series use the last occurrence date as their end date.
 4. Insert all rows and tags in one transaction and return the created occurrences.
 5. A save-without-closing retains the first returned reminder and its version for later updates; successful dialog saves invalidate week, month, and search caches.

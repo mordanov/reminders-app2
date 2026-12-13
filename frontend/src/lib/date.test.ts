@@ -141,6 +141,8 @@ describe("date utilities", () => {
     vi.stubEnv("TZ", "UTC");
     expect(localDateTimeValue("2026-08-24T09:15:00Z")).toBe("2026-08-24T11:15");
     expect(zonedDateTimeToIso("2026-08-24T11:15")).toBe("2026-08-24T09:15:00.000Z");
+    expect(zonedDateTimeToIso("2026-10-25T02:30", "Europe/Madrid")).toBe("2026-10-25T01:30:00.000Z");
+    expect(zonedDateTimeToIso("2026-10-25T02:30", "Europe/Madrid", "earlier")).toBe("2026-10-25T00:30:00.000Z");
     expect(() => zonedDateTimeToIso("invalid")).toThrow(RangeError);
     expect(() =>
       zonedDateTimeToIso("2026-03-27T02:30", "Asia/Jerusalem"),
