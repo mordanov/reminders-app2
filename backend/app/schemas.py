@@ -71,7 +71,7 @@ class ReminderCreate(BaseModel):
     recurrence_period: RecurrencePeriod | None = None
     recurrence_end_date: date | None = None
     recurrence_count: int | None = Field(default=None, ge=2, le=100)
-    weekly_count: int = Field(default=1, ge=1, le=100)
+    weekly_count: int = Field(default=1, ge=1, le=1)
 
     @model_validator(mode="after")
     def validate_due_shape(self) -> ReminderCreate:

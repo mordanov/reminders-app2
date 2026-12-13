@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
 from httpx import AsyncClient
 
 
@@ -77,7 +78,9 @@ async def test_tags_weekly_reminders_search_and_stale_version(
             "text": "prepare report",
             "due_date": "2026-08-24",
             "tag_ids": [tag.json()["id"]],
-            "weekly_count": 2,
+            "repeat": True,
+            "recurrence_period": "WEEKLY",
+            "recurrence_count": 2,
         },
     )
     assert created.status_code == 201, created.text
@@ -127,6 +130,27 @@ async def test_tags_weekly_reminders_search_and_stale_version(
         },
     )
     assert sunday.status_code == 422
+
+
+@pytest.mark.parametrize("repeat", [False, True])
+@pytest.mark.parametrize("weekly_count", [None, 1, 2])
+async def test_weekly_count_requires_default(
+    client: AsyncClient, alice_headers: dict[str, str], repeat: bool, weekly_count: int | None
+) -> None:
+    calendar = await create_calendar(client, alice_headers)
+    payload = {
+        "calendar_id": calendar["id"],
+        "kind": "DAY",
+        "text": "task",
+        "due_date": "2026-08-24",
+        "repeat": repeat,
+    }
+    if repeat:
+        payload.update(recurrence_period="WEEKLY", recurrence_count=2)
+    if weekly_count is not None:
+        payload["weekly_count"] = weekly_count
+    response = await client.post("/api/reminders", headers=alice_headers, json=payload)
+    assert response.status_code == (422 if weekly_count == 2 else 201), response.text
 
 
 async def test_recurring_series_periods_and_future_changes(

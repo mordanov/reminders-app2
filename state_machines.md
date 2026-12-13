@@ -19,7 +19,8 @@
 
 **States:** created, partially modified, partially deleted, fully deleted  
 **Initial:** created; the create schema requires a recurrence period and either an end
-date or a count. Generation remains count-based until the planned follow-up.
+date or a count, and requires `weekly_count` to remain 1. Generation remains
+count-based until the planned follow-up.
 
 **Transitions:**
 - created -> partially modified on a `single` update or delete

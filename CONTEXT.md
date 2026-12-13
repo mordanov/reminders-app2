@@ -36,6 +36,7 @@ The final calendar date on which an occurrence may be created. It is inclusive, 
 to the selected recurrence period, and is intended to replace the user-entered
 occurrence count. During the staged rollout, the create schema also accepts legacy
 count-based repeats; generation still requires a count until the end-date migration.
+The alternate `weekly_count` input is restricted to its default of 1.
 _Avoid_: repeat count, until date, number of repetitions
 
 **Timed reminder interval**:
