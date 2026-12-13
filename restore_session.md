@@ -109,7 +109,7 @@ reminders2.mainpage.ru
 
 The application is registered in `../web-folders` with:
 
-- `reminders2-db`
+- `recipes-db`
 - `reminders2-backend`
 - `reminders2-frontend`
 
@@ -192,7 +192,7 @@ If production has not yet been deployed:
    ```bash
    cd /home/deploy/web-folders
    docker compose pull reminders2-backend reminders2-frontend
-   docker compose up -d reminders2-db reminders2-backend reminders2-frontend nginx
+   docker compose up -d recipes-db reminders2-backend reminders2-frontend nginx
    ```
 
 6. Issue the certificate:
@@ -217,7 +217,7 @@ If production has not yet been deployed:
    curl -fsS https://reminders2.mainpage.ru/openapi.json >/dev/null
    curl -u '<username>:<password>' \
      -fsS https://reminders2.mainpage.ru/api/health
-   docker compose ps reminders2-db reminders2-backend reminders2-frontend nginx
+   docker compose ps recipes-db reminders2-backend reminders2-frontend nginx
    ```
 
 ## Local operation
