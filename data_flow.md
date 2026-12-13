@@ -6,10 +6,12 @@
 
 Migration 0010 backfills `ends_at` on existing timed rows to one hour after `due_at`;
 date-only rows remain null. The ORM and API output expose the nullable field, and
-create/update schemas accept it, but handlers do not yet persist it. The database
-rejects date-only ends and non-null timed ends at or before their starts. Legacy
-creates may still omit the end. Until interval-aware updates are implemented, moving
-a backfilled start to or beyond its unchanged end is rejected by the constraint.
+create/update handlers persist supplied ends. Omitting the end from an update preserves it;
+explicit null clears it. The database rejects date-only ends and non-null timed ends at
+or before their starts. Legacy creates may still omit the end. End timezone normalization
+and recurrence-aware end shifting are not yet implemented; recurring creates and future
+updates currently assign the same supplied end to every target, which can violate the
+constraint. Moving a start to or beyond its unchanged end is also rejected.
 
 ## Recurring reminder creation
 

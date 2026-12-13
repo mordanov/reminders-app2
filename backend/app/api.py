@@ -491,6 +491,7 @@ async def create_reminders(
             text=payload.text,
             due_date=due_date,
             due_at=due_at,
+            ends_at=payload.ends_at,
             day_order=day_order,
             completed=payload.completed,
             series_id=series_id,
@@ -587,6 +588,8 @@ async def update_reminder(
             item.text = payload.text
         if payload.completed is not None:
             item.completed = payload.completed
+        if "ends_at" in payload.model_fields_set:
+            item.ends_at = payload.ends_at
         target_due_date = (
             item.due_date + date_delta
             if date_delta is not None and item.due_date is not None

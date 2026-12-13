@@ -44,7 +44,8 @@ _Avoid_: repeat count, until date, number of repetitions
 A `DATETIME` reminder has a start and may have an end during the contract rollout.
 Migration 0010 assigns an end one hour after the start to existing timed reminders.
 When an end is present it must be later than the start; `DAY` reminders have no end.
-Create and update handlers do not yet persist interval input, and legacy creates may omit it.
+Create and update handlers persist supplied ends, and legacy creates may omit them.
+Timezone normalization and recurrence-aware end shifting are not yet implemented.
 _Avoid_: event duration, end date, time range-only reminder
 
 **Notebook tab**:

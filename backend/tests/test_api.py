@@ -18,6 +18,59 @@ async def create_calendar(client: AsyncClient, headers: dict[str, str], name: st
     return response.json()
 
 
+async def test_timed_reminder_persists_supplied_end_on_create_and_update(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    calendar = await create_calendar(client, alice_headers)
+    created = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DATETIME",
+            "text": "Timed task",
+            "due_at": "2026-08-25T09:00:00Z",
+            "ends_at": "2026-08-25T10:00:00Z",
+        },
+    )
+    assert created.status_code == 201, created.text
+    item = created.json()["items"][0]
+    assert item["ends_at"] is not None
+    assert datetime.fromisoformat(item["ends_at"].replace("Z", "+00:00")).replace(
+        tzinfo=None
+    ) == datetime(2026, 8, 25, 10)
+
+    updated = await client.patch(
+        f"/api/reminders/{item['id']}",
+        headers=alice_headers,
+        json={"version": item["version"], "ends_at": "2026-08-25T11:30:00Z"},
+    )
+    assert updated.status_code == 200, updated.text
+    item = updated.json()
+    assert item["ends_at"] is not None
+    assert datetime.fromisoformat(item["ends_at"].replace("Z", "+00:00")).replace(
+        tzinfo=None
+    ) == datetime(2026, 8, 25, 11, 30)
+
+    unchanged = await client.patch(
+        f"/api/reminders/{item['id']}",
+        headers=alice_headers,
+        json={"version": item["version"], "text": "Updated task"},
+    )
+    assert unchanged.status_code == 200, unchanged.text
+    assert datetime.fromisoformat(unchanged.json()["ends_at"].replace("Z", "+00:00")).replace(
+        tzinfo=None
+    ) == datetime(2026, 8, 25, 11, 30)
+
+    cleared = await client.patch(
+        f"/api/reminders/{item['id']}",
+        headers=alice_headers,
+        json={"version": unchanged.json()["version"], "ends_at": None},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["ends_at"] is None
+
+
 async def test_auth_calendar_preferences_and_sharing(
     client: AsyncClient, alice_headers: dict[str, str], bob_headers: dict[str, str]
 ) -> None:
