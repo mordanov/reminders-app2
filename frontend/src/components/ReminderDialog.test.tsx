@@ -78,6 +78,27 @@ describe("reminder dialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it("omits recurrence fields for a non-repeating reminder", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "createReminder").mockResolvedValue({ items: [], warnings: [] });
+    renderWithClient(
+      <ReminderDialog
+        open
+        onOpenChange={vi.fn()}
+        calendars={[ownedCalendar]}
+        reminders={[]}
+        initialDate="2026-08-24"
+        onError={vi.fn()}
+      />,
+    );
+    await user.type(screen.getByText("Текст напоминания").closest("label")!.querySelector("textarea")!, "Regular task");
+    await user.click(screen.getByRole("button", { name: "Создать" }));
+    await waitFor(() => expect(api.createReminder).toHaveBeenCalled());
+    const payload = vi.mocked(api.createReminder).mock.calls[0][0];
+    expect(payload).not.toHaveProperty("recurrence_period");
+    expect(payload).not.toHaveProperty("recurrence_count");
+  });
+
   it("requires explicit confirmation before creating a duplicate", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "createReminder").mockResolvedValue({ items: [], warnings: ["duplicate"] });

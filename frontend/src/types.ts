@@ -87,8 +87,8 @@ export interface ReminderDraft {
   completed: boolean;
   tag_ids: string[];
   repeat: boolean;
-  recurrence_period: RecurrencePeriod | null;
-  recurrence_count: number | null;
+  recurrence_period?: RecurrencePeriod | null;
+  recurrence_count?: number | null;
 }
 
 export interface SearchFilters {
