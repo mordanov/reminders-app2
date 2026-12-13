@@ -68,8 +68,7 @@ Production is registered in the sibling `web-folders` repository as
 `https://reminders2.mainpage.ru`. The shared stack provides TLS, Basic Auth, routing,
 and certificate renewal. It runs these services:
 
-- `reminders2-db`: dedicated PostgreSQL 18 database, required because the shared
-  `recipes-db` cluster currently runs PostgreSQL 16.
+- `recipes-db`: shared PostgreSQL cluster.
 - `reminders2-backend`: API, migrations, user synchronization, purge scheduler, and
   SSE publisher.
 - `reminders2-frontend`: nginx serving the compiled React single-page application.
@@ -84,7 +83,7 @@ Before the first production deployment, add real `REMINDERS2_*` values to
 ```bash
 cd /home/deploy/web-folders
 docker compose pull reminders2-backend reminders2-frontend
-docker compose up -d reminders2-db reminders2-backend reminders2-frontend nginx
+docker compose up -d recipes-db reminders2-backend reminders2-frontend nginx
 docker compose exec certbot certbot certonly \
   --webroot -w /var/www/certbot \
   --email "$LETSENCRYPT_EMAIL" \
