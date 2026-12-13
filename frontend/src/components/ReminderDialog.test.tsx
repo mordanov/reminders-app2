@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import i18n from "../i18n";
@@ -245,6 +245,38 @@ describe("reminder dialog", () => {
     await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
     await waitFor(() => expect(update).toHaveBeenCalledWith(dayReminder, expect.anything(), "single"));
     expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [false, "Сохранить без закрытия"],
+    [false, "Создать"],
+    [true, "Сохранить без закрытия"],
+    [true, "Сохранить"],
+  ])("ignores a stale save from an earlier dialog session (editing=%s, action=%s)", async (editing, action) => {
+    const user = userEvent.setup();
+    let resolve!: (value: typeof dayReminder) => void;
+    const request = new Promise<typeof dayReminder>((done) => { resolve = done; });
+    const create = vi.spyOn(api, "createReminder").mockImplementationOnce(async () => ({ items: [await request], warnings: [] }))
+      .mockResolvedValue({ items: [dayReminder], warnings: [] });
+    const update = vi.spyOn(api, "updateReminder").mockReturnValueOnce(request);
+    const onOpenChange = vi.fn();
+    const props = { onOpenChange, calendars: [ownedCalendar], reminders: [], initialDate: "2026-08-24", onError: vi.fn() };
+    const { client, rerender } = renderWithClient(<ReminderDialog {...props} open reminder={editing ? dayReminder : undefined} />);
+    if (!editing) await user.type(screen.getByRole("textbox"), "Old draft");
+    await user.click(screen.getByRole("button", { name: action }));
+    await waitFor(() => expect(editing ? update : create).toHaveBeenCalled());
+    await user.click(screen.getByRole("button", { name: "Отмена" }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    rerender(<QueryClientProvider client={client}><ReminderDialog {...props} open={false} /></QueryClientProvider>);
+    rerender(<QueryClientProvider client={client}><ReminderDialog {...props} open /></QueryClientProvider>);
+    onOpenChange.mockClear();
+    await user.type(screen.getByRole("textbox"), "Fresh draft");
+    await act(async () => { resolve(dayReminder); await request; });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Сохранить без закрытия" })).toBeEnabled());
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox")).toHaveValue("Fresh draft");
+    await user.click(screen.getByRole("button", { name: "Создать" }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ text: "Fresh draft" })));
   });
 
   it("starts a fresh create after the dialog is closed and reopened", async () => {

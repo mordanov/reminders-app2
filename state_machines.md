@@ -37,5 +37,6 @@
 - editing a reminder -> editing a reminder on successful save-without-closing, retaining the returned version; series updates prompt for single or future scope
 - fresh create or editing a reminder -> closed on successful primary save or dismissal
 - closed -> fresh create or editing a supplied reminder when reopened, clearing the locally retained reminder
+- reopening or resetting the supplied reminder/date advances the dialog session token; earlier save responses cannot change the current edit target or close the new session
 
 **Source:** `frontend/src/components/ReminderDialog.tsx`.

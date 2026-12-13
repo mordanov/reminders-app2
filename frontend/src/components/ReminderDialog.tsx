@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FloppyDisk, Plus, X } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -12,7 +12,7 @@ import { ApiError, type Calendar, type Reminder, type ReminderDraft } from "../t
 import { Dialog } from "./Dialog";
 
 type SaveAction = "close" | "keep-open";
-type ReminderMutation = { draft: ReminderDraft; action: SaveAction };
+type ReminderMutation = { draft: ReminderDraft; action: SaveAction; session: number };
 
 interface ReminderDialogProps {
   open: boolean;
@@ -58,10 +58,12 @@ export function ReminderDialog({
   const [duplicateAction, setDuplicateAction] = useState<SaveAction>("close");
   const [createdReminder, setCreatedReminder] = useState<Reminder>();
   const effectiveReminder = createdReminder ?? reminder;
+  const session = useRef(0);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    session.current += 1;
     setCreatedReminder(undefined);
-  }, [open, reminder?.id]);
+  }, [open, reminder, initialDate]);
 
   useEffect(() => {
     if (open && !createdReminder) {
@@ -115,10 +117,10 @@ export function ReminderDialog({
         recurrence_count: value.recurrence_count,
       });
     },
-    onSuccess: async (result, { action }) => {
-      if (action === "keep-open" && result.items[0]) setCreatedReminder(result.items[0]);
+    onSuccess: async (result, { action, session: requestSession }) => {
+      if (requestSession === session.current && action === "keep-open" && result.items[0]) setCreatedReminder(result.items[0]);
       await invalidateReminders();
-      if (action === "close" || !result.items[0]) onOpenChange(false);
+      if (requestSession === session.current && (action === "close" || !result.items[0])) onOpenChange(false);
     },
     onError: handleSaveError,
   });
@@ -141,10 +143,10 @@ export function ReminderDialog({
             : value.tag_ids,
       }, scope);
     },
-    onSuccess: async (result, { action }) => {
-      if (action === "keep-open") setCreatedReminder(result);
+    onSuccess: async (result, { action, session: requestSession }) => {
+      if (requestSession === session.current && action === "keep-open") setCreatedReminder(result);
       await invalidateReminders();
-      if (action === "close") onOpenChange(false);
+      if (requestSession === session.current && action === "close") onOpenChange(false);
     },
     onError: handleSaveError,
   });
@@ -205,8 +207,8 @@ export function ReminderDialog({
     }
     setError("");
     setConfirmDuplicate(false);
-    if (effectiveReminder) updateMutation.mutate({ draft, action });
-    else createMutation.mutate({ draft, action });
+    if (effectiveReminder) updateMutation.mutate({ draft, action, session: session.current });
+    else createMutation.mutate({ draft, action, session: session.current });
   };
 
   return (
