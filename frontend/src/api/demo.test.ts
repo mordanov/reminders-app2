@@ -93,6 +93,34 @@ describe("demo API", () => {
     expect((await demoApi.search({ text: "Coverage task" })).some((item) => item.id === updated.id)).toBe(false);
   });
 
+  it("moves future date-only reminders by calendar days across daylight-saving time", async () => {
+    const calendar = (await demoApi.calendars())[0];
+    const created = await demoApi.createReminder({
+      calendar_id: calendar.id,
+      kind: "DAY",
+      text: "DST series",
+      due_date: "2026-03-28",
+      due_at: null,
+      completed: false,
+      tag_ids: [],
+      repeat: true,
+      recurrence_period: "DAILY",
+      recurrence_count: 3,
+    });
+
+    await demoApi.updateReminder(
+      created.items[0],
+      { due_date: "2026-03-30" },
+      "future",
+    );
+
+    expect(
+      (await demoApi.search({ text: "DST series" }))
+        .sort((left, right) => (left.recurrence_index ?? 0) - (right.recurrence_index ?? 0))
+        .map((item) => item.due_date),
+    ).toEqual(["2026-03-30", "2026-04-01", "2026-04-02"]);
+  });
+
   it("supports personal/global categories and floating task lifecycle", async () => {
     const calendar = (await demoApi.calendars())[0];
     const originalCategories = await demoApi.categories();

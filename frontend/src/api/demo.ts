@@ -1,4 +1,4 @@
-import { reminderDateKey, toDateKey } from "../lib/date";
+import { addDays, parseDate, reminderDateKey, toDateKey } from "../lib/date";
 import type {
   Calendar,
   Category,
@@ -77,6 +77,11 @@ function recurrenceDate(value: Date, period: RecurrencePeriod, occurrence: numbe
   }
   if (result.getDay() === 0) result.setDate(result.getDate() + 1);
   return result;
+}
+
+function calendarDayNumber(value: string): number {
+  const [year, month, day] = value.split("-").map(Number);
+  return Date.UTC(year, month - 1, day) / 86_400_000;
 }
 
 function initialState(): DemoState {
@@ -394,8 +399,7 @@ export const demoApi = {
   ): Promise<Reminder> {
     const index = state.reminders.findIndex((item) => item.id === reminder.id);
     const dateDelta = payload.due_date && reminder.due_date
-      ? new Date(`${payload.due_date}T00:00:00`).getTime() -
-        new Date(`${reminder.due_date}T00:00:00`).getTime()
+      ? calendarDayNumber(payload.due_date) - calendarDayNumber(reminder.due_date)
       : 0;
     const timeDelta = payload.due_at && reminder.due_at
       ? new Date(payload.due_at).getTime() - new Date(reminder.due_at).getTime()
@@ -409,9 +413,7 @@ export const demoApi = {
     targets.forEach((item) => {
       const next = { ...payload };
       if (dateDelta && item.due_date) {
-        next.due_date = toDateKey(new Date(
-          new Date(`${item.due_date}T00:00:00`).getTime() + dateDelta,
-        ));
+        next.due_date = toDateKey(addDays(parseDate(item.due_date), dateDelta));
       }
       if (timeDelta && item.due_at) {
         next.due_at = new Date(new Date(item.due_at).getTime() + timeDelta).toISOString();
