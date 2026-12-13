@@ -191,7 +191,7 @@ async def test_weekly_count_requires_default(
 @pytest.mark.parametrize(
     ("period", "base", "end", "expected"),
     [
-        ("DAILY", "2026-08-24", "2026-08-26", ["2026-08-24", "2026-08-25", "2026-08-26"]),
+        ("DAILY", "2026-08-29", "2026-08-30", ["2026-08-29", "2026-08-30"]),
         ("WEEKDAYS", "2026-08-28", "2026-09-01", ["2026-08-28", "2026-08-31", "2026-09-01"]),
         ("WEEKLY", "2026-08-24", "2026-09-07", ["2026-08-24", "2026-08-31", "2026-09-07"]),
         ("BIWEEKLY", "2026-08-24", "2026-09-21", ["2026-08-24", "2026-09-07", "2026-09-21"]),
@@ -245,7 +245,30 @@ async def test_recurrence_rejects_end_before_due_date(
     assert response.json()["detail"] == "recurrence end must not precede due date"
 
 
-async def test_recurrence_rejects_series_over_1000_occurrences(
+async def test_recurrence_accepts_exactly_1000_occurrences(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    calendar = await create_calendar(client, alice_headers, "1000-occurrence repeat")
+    response = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DAY",
+            "text": "1000-occurrence repeat",
+            "due_date": "2026-08-24",
+            "repeat": True,
+            "recurrence_period": "DAILY",
+            "recurrence_end_date": "2029-05-19",
+        },
+    )
+    assert response.status_code == 201, response.text
+    items = response.json()["items"]
+    assert len(items) == 1000
+    assert items[-1]["due_date"] == "2029-05-19"
+
+
+async def test_recurrence_rejects_exactly_1001_occurrences(
     client: AsyncClient, alice_headers: dict[str, str]
 ) -> None:
     calendar = await create_calendar(client, alice_headers, "Over-limit repeat")
@@ -259,7 +282,7 @@ async def test_recurrence_rejects_series_over_1000_occurrences(
             "due_date": "2026-08-24",
             "repeat": True,
             "recurrence_period": "DAILY",
-            "recurrence_end_date": "2031-08-24",
+            "recurrence_end_date": "2029-05-20",
         },
     )
     assert response.status_code == 422
