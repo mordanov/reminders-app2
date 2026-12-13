@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 from httpx import AsyncClient
@@ -185,6 +186,113 @@ async def test_weekly_count_requires_default(
         payload["weekly_count"] = weekly_count
     response = await client.post("/api/reminders", headers=alice_headers, json=payload)
     assert response.status_code == (422 if weekly_count == 2 else 201), response.text
+
+
+@pytest.mark.parametrize(
+    ("period", "base", "end", "expected"),
+    [
+        ("DAILY", "2026-08-24", "2026-08-26", ["2026-08-24", "2026-08-25", "2026-08-26"]),
+        ("WEEKDAYS", "2026-08-28", "2026-09-01", ["2026-08-28", "2026-08-31", "2026-09-01"]),
+        ("WEEKLY", "2026-08-24", "2026-09-07", ["2026-08-24", "2026-08-31", "2026-09-07"]),
+        ("BIWEEKLY", "2026-08-24", "2026-09-21", ["2026-08-24", "2026-09-07", "2026-09-21"]),
+        ("MONTHLY", "2026-08-31", "2026-11-01", ["2026-08-31", "2026-09-30", "2026-10-31"]),
+    ],
+)
+async def test_recurrence_uses_inclusive_end_date(
+    client: AsyncClient,
+    alice_headers: dict[str, str],
+    period: str,
+    base: str,
+    end: str,
+    expected: list[str],
+) -> None:
+    calendar = await create_calendar(client, alice_headers, f"Repeat {period}")
+    response = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DAY",
+            "text": f"{period} task",
+            "due_date": base,
+            "repeat": True,
+            "recurrence_period": period,
+            "recurrence_end_date": end,
+        },
+    )
+    assert response.status_code == 201, response.text
+    assert [item["due_date"] for item in response.json()["items"]] == expected
+
+
+async def test_recurrence_rejects_end_before_due_date(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    calendar = await create_calendar(client, alice_headers, "Invalid repeat")
+    response = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DAY",
+            "text": "invalid repeat",
+            "due_date": "2026-08-24",
+            "repeat": True,
+            "recurrence_period": "DAILY",
+            "recurrence_end_date": "2026-08-23",
+        },
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == "recurrence end must not precede due date"
+
+
+async def test_recurrence_rejects_series_over_1000_occurrences(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    calendar = await create_calendar(client, alice_headers, "Over-limit repeat")
+    response = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DAY",
+            "text": "over-limit repeat",
+            "due_date": "2026-08-24",
+            "repeat": True,
+            "recurrence_period": "DAILY",
+            "recurrence_end_date": "2031-08-24",
+        },
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == "recurrence exceeds 1000 occurrences"
+
+
+async def test_recurrence_timed_end_date_preserves_wall_clock_across_dst(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    calendar = await create_calendar(client, alice_headers, "Timed repeat")
+    response = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DATETIME",
+            "text": "timed recurrence",
+            "due_at": "2026-03-21T09:00:00+01:00",
+            "repeat": True,
+            "recurrence_period": "WEEKLY",
+            "recurrence_end_date": "2026-04-04",
+        },
+    )
+    assert response.status_code == 201, response.text
+    local_due_times = [
+        datetime.fromisoformat(item["due_at"]).astimezone(ZoneInfo("Europe/Madrid")).isoformat()
+        for item in response.json()["items"]
+    ]
+    assert local_due_times == [
+        "2026-03-21T09:00:00+01:00",
+        "2026-03-28T09:00:00+01:00",
+        "2026-04-04T09:00:00+02:00",
+    ]
 
 
 async def test_recurring_series_periods_and_future_changes(
