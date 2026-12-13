@@ -233,7 +233,10 @@ function App() {
     onError: handleError,
   });
   const deleteReminder = useMutation({
-    mutationFn: (reminder: Reminder) => api.deleteReminder(reminder),
+    mutationFn: ({ reminder, scope }: {
+      reminder: Reminder;
+      scope: "single" | "future";
+    }) => api.deleteReminder(reminder, scope),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["week"] });
       void queryClient.invalidateQueries({ queryKey: ["month"] });
@@ -363,7 +366,14 @@ function App() {
     updateReminder.mutate({ reminder, payload: { completed: !reminder.completed } });
 
   const onDeleteReminder = (reminder: Reminder) => {
-    if (window.confirm(t("remove"))) deleteReminder.mutate(reminder);
+    if (reminder.series_id) {
+      const scope = window.confirm(t("deleteSeriesPrompt")) ? "future" : "single";
+      deleteReminder.mutate({ reminder, scope });
+      return;
+    }
+    if (window.confirm(t("remove"))) {
+      deleteReminder.mutate({ reminder, scope: "single" });
+    }
   };
 
   return (

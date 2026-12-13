@@ -1,4 +1,4 @@
-import { addWeeks, reminderDateKey, toDateKey } from "../lib/date";
+import { reminderDateKey, toDateKey } from "../lib/date";
 import type {
   Calendar,
   Category,
@@ -11,6 +11,8 @@ import type {
   Preferences,
   Reminder,
   ReminderDraft,
+  ReminderSeriesScope,
+  RecurrencePeriod,
   SearchFilters,
   Share,
   ShoppingList,
@@ -49,6 +51,32 @@ interface DemoState {
 
 function uid(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function recurrenceDate(value: Date, period: RecurrencePeriod, occurrence: number): Date {
+  const result = new Date(value);
+  if (period === "MONTHLY") {
+    const day = result.getDate();
+    result.setDate(1);
+    result.setMonth(result.getMonth() + occurrence);
+    const lastDay = new Date(result.getFullYear(), result.getMonth() + 1, 0).getDate();
+    result.setDate(Math.min(day, lastDay));
+  } else if (period === "BIWEEKLY") {
+    result.setDate(result.getDate() + occurrence * 14);
+  } else {
+    let remaining = occurrence;
+    while (remaining > 0) {
+      result.setDate(result.getDate() + 1);
+      if (
+        (period === "DAILY" && result.getDay() !== 0) ||
+        (period === "WEEKDAYS" && result.getDay() >= 1 && result.getDay() <= 5)
+      ) {
+        remaining -= 1;
+      }
+    }
+  }
+  if (result.getDay() === 0) result.setDate(result.getDate() + 1);
+  return result;
 }
 
 function initialState(): DemoState {
@@ -323,9 +351,16 @@ export const demoApi = {
   },
   async createReminder(payload: ReminderDraft): Promise<{ items: Reminder[]; warnings: string[] }> {
     const warnings: string[] = [];
-    const items = Array.from({ length: payload.weekly_count }, (_, offset) => {
-      const date = payload.due_date ? addWeeks(new Date(`${payload.due_date}T00:00:00`), offset) : null;
-      const dueAt = payload.due_at ? addWeeks(new Date(payload.due_at), offset).toISOString() : null;
+    const count = payload.repeat ? payload.recurrence_count ?? 2 : 1;
+    const seriesId = payload.repeat ? uid("series") : null;
+    const items = Array.from({ length: count }, (_, offset) => {
+      const period = payload.recurrence_period ?? "DAILY";
+      const date = payload.due_date
+        ? recurrenceDate(new Date(`${payload.due_date}T00:00:00`), period, offset)
+        : null;
+      const dueAt = payload.due_at
+        ? recurrenceDate(new Date(payload.due_at), period, offset).toISOString()
+        : null;
       const dueDate = date ? toDateKey(date) : null;
       if (state.reminders.some((item) => item.calendar_id === payload.calendar_id && item.text === payload.text && item.due_date === dueDate && item.due_at === dueAt)) {
         warnings.push(`duplicate allowed for occurrence ${offset + 1}`);
@@ -339,6 +374,10 @@ export const demoApi = {
         due_at: dueAt,
         day_order: payload.kind === "DAY" ? state.reminders.filter((item) => item.due_date === dueDate).length : null,
         completed: payload.completed,
+        series_id: seriesId,
+        recurrence_period: payload.repeat ? period : null,
+        recurrence_index: payload.repeat ? offset : null,
+        recurrence_count: payload.repeat ? count : null,
         version: 1,
         tag_ids: payload.tag_ids,
         created_at: new Date().toISOString(),
@@ -348,15 +387,50 @@ export const demoApi = {
     save();
     return clone({ items, warnings });
   },
-  async updateReminder(reminder: Reminder, payload: Partial<Reminder>): Promise<Reminder> {
+  async updateReminder(
+    reminder: Reminder,
+    payload: Partial<Reminder>,
+    scope: ReminderSeriesScope = "single",
+  ): Promise<Reminder> {
     const index = state.reminders.findIndex((item) => item.id === reminder.id);
-    state.reminders[index] = { ...state.reminders[index], ...payload, version: state.reminders[index].version + 1 };
+    const dateDelta = payload.due_date && reminder.due_date
+      ? new Date(`${payload.due_date}T00:00:00`).getTime() -
+        new Date(`${reminder.due_date}T00:00:00`).getTime()
+      : 0;
+    const timeDelta = payload.due_at && reminder.due_at
+      ? new Date(payload.due_at).getTime() - new Date(reminder.due_at).getTime()
+      : 0;
+    const targets = scope === "future" && reminder.series_id
+      ? state.reminders.filter((item) =>
+          item.series_id === reminder.series_id &&
+          (item.recurrence_index ?? 0) >= (reminder.recurrence_index ?? 0)
+        )
+      : [state.reminders[index]];
+    targets.forEach((item) => {
+      const next = { ...payload };
+      if (dateDelta && item.due_date) {
+        next.due_date = toDateKey(new Date(
+          new Date(`${item.due_date}T00:00:00`).getTime() + dateDelta,
+        ));
+      }
+      if (timeDelta && item.due_at) {
+        next.due_at = new Date(new Date(item.due_at).getTime() + timeDelta).toISOString();
+      }
+      Object.assign(item, next, { version: item.version + 1 });
+    });
     save();
     return clone(state.reminders[index]);
   },
-  async deleteReminder(reminder: Pick<Reminder, "id" | "version">): Promise<void> {
-    const { id } = reminder;
-    state.reminders = state.reminders.filter((item) => item.id !== id);
+  async deleteReminder(
+    reminder: Reminder,
+    scope: ReminderSeriesScope = "single",
+  ): Promise<void> {
+    state.reminders = state.reminders.filter((item) => {
+      if (scope === "future" && reminder.series_id && item.series_id === reminder.series_id) {
+        return (item.recurrence_index ?? 0) < (reminder.recurrence_index ?? 0);
+      }
+      return item.id !== reminder.id;
+    });
     save();
   },
   async updateDayBoard(

@@ -52,9 +52,11 @@ Monday through Saturday only.
 - `floating_tasks`: shared calendar content assigned to a user's category
 - `audit_logs`: internal immutable action history
 
-Weekly multiplication writes independent reminder rows in one transaction. There is no
-recurrence series. Shared editors have full content permissions; calendar metadata and
-membership remain owner-only.
+Recurring creation writes all occurrences in one transaction and assigns one `series_id`
+plus a stable `recurrence_index` to every row. Single-occurrence and future-series
+updates/deletes are explicit API scopes; "future" starts at the selected occurrence and
+keeps all later rows in the same series. Shared editors have full content permissions;
+calendar metadata and membership remain owner-only.
 
 ## Frontend boundaries
 

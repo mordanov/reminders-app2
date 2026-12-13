@@ -32,6 +32,14 @@ class ReminderKind(enum.StrEnum):
     DATETIME = "DATETIME"
 
 
+class RecurrencePeriod(enum.StrEnum):
+    DAILY = "DAILY"
+    WEEKDAYS = "WEEKDAYS"
+    WEEKLY = "WEEKLY"
+    BIWEEKLY = "BIWEEKLY"
+    MONTHLY = "MONTHLY"
+
+
 class ShareRole(enum.StrEnum):
     EDITOR = "EDITOR"
 
@@ -135,8 +143,19 @@ class Reminder(Base, TimestampMixin, SoftDeleteMixin):
             "(kind = 'DATETIME' AND due_date IS NULL AND due_at IS NOT NULL)",
             name="reminder_due_shape",
         ),
+        CheckConstraint(
+            "(series_id IS NULL AND recurrence_period IS NULL AND recurrence_index IS NULL "
+            "AND recurrence_count IS NULL) OR "
+            "(series_id IS NOT NULL AND recurrence_period IS NOT NULL "
+            "AND recurrence_index IS NOT NULL "
+            "AND recurrence_count IS NOT NULL "
+            "AND recurrence_count BETWEEN 2 AND 100 "
+            "AND recurrence_index >= 0 AND recurrence_index < recurrence_count)",
+            name="reminder_recurrence_shape",
+        ),
         Index("ix_reminders_calendar_due_date_order", "calendar_id", "due_date", "day_order"),
         Index("ix_reminders_calendar_due_at_created", "calendar_id", "due_at", "created_at"),
+        Index("ix_reminders_series_index", "series_id", "recurrence_index"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -149,6 +168,12 @@ class Reminder(Base, TimestampMixin, SoftDeleteMixin):
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     day_order: Mapped[int | None] = mapped_column(Integer)
     completed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    series_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True)
+    recurrence_period: Mapped[RecurrencePeriod | None] = mapped_column(
+        Enum(RecurrencePeriod, native_enum=False)
+    )
+    recurrence_index: Mapped[int | None] = mapped_column(Integer)
+    recurrence_count: Mapped[int | None] = mapped_column(Integer)
     version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     __mapper_args__ = {"version_id_col": version}
 

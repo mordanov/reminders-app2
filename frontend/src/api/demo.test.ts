@@ -44,7 +44,9 @@ describe("demo API", () => {
       due_at: null,
       completed: false,
       tag_ids: [],
-      weekly_count: 2,
+      repeat: true,
+      recurrence_period: "BIWEEKLY",
+      recurrence_count: 2,
     });
     expect(dayResult.items).toHaveLength(2);
     const duplicate = await demoApi.createReminder({
@@ -55,7 +57,9 @@ describe("demo API", () => {
       due_at: null,
       completed: false,
       tag_ids: [],
-      weekly_count: 1,
+      repeat: false,
+      recurrence_period: null,
+      recurrence_count: null,
     });
     expect(duplicate.warnings).toHaveLength(1);
 
@@ -67,7 +71,9 @@ describe("demo API", () => {
       due_at: "2026-08-25T09:00:00Z",
       completed: true,
       tag_ids: [],
-      weekly_count: 1,
+      repeat: false,
+      recurrence_period: null,
+      recurrence_count: null,
     });
     expect(timed.items[0].day_order).toBeNull();
 

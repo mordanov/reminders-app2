@@ -1,5 +1,7 @@
 export type Locale = "ru" | "en";
 export type ReminderKind = "DAY" | "DATETIME";
+export type RecurrencePeriod = "DAILY" | "WEEKDAYS" | "BIWEEKLY" | "MONTHLY";
+export type ReminderSeriesScope = "single" | "future";
 
 export interface User {
   id: string;
@@ -37,6 +39,10 @@ export interface Reminder {
   due_at: string | null;
   day_order: number | null;
   completed: boolean;
+  series_id?: string | null;
+  recurrence_period?: RecurrencePeriod | "WEEKLY" | null;
+  recurrence_index?: number | null;
+  recurrence_count?: number | null;
   version: number;
   tag_ids: string[];
   created_at: string;
@@ -80,7 +86,9 @@ export interface ReminderDraft {
   due_at: string | null;
   completed: boolean;
   tag_ids: string[];
-  weekly_count: number;
+  repeat: boolean;
+  recurrence_period: RecurrencePeriod | null;
+  recurrence_count: number | null;
 }
 
 export interface SearchFilters {

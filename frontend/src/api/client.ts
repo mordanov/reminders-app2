@@ -11,6 +11,7 @@ import type {
   Preferences,
   Reminder,
   ReminderDraft,
+  ReminderSeriesScope,
   Share,
   SearchFilters,
   ShoppingList,
@@ -64,8 +65,15 @@ export interface ApiClient {
   week(start: string, calendarIds: string[]): Promise<Week>;
   search(filters: SearchFilters): Promise<Reminder[]>;
   createReminder(payload: ReminderDraft): Promise<{ items: Reminder[]; warnings: string[] }>;
-  updateReminder(reminder: Reminder, payload: Partial<Reminder>): Promise<Reminder>;
-  deleteReminder(reminder: Pick<Reminder, "id" | "version">): Promise<void>;
+  updateReminder(
+    reminder: Reminder,
+    payload: Partial<Reminder>,
+    scope?: ReminderSeriesScope,
+  ): Promise<Reminder>;
+  deleteReminder(
+    reminder: Pick<Reminder, "id" | "version">,
+    scope?: ReminderSeriesScope,
+  ): Promise<void>;
   updateDayBoard(
     columns: Array<{ date: string; reminder_ids: string[] }>,
     versions: Record<string, number>,
@@ -136,10 +144,16 @@ export const httpApi: ApiClient = {
   },
   createReminder: (payload: ReminderDraft): Promise<{ items: Reminder[]; warnings: string[] }> =>
     request("/reminders", { method: "POST", ...body(payload) }),
-  updateReminder: (reminder: Reminder, payload: Partial<Reminder>): Promise<Reminder> =>
-    request(`/reminders/${reminder.id}`, { method: "PATCH", ...body({ ...payload, version: reminder.version }) }),
-  deleteReminder: (reminder): Promise<void> =>
-    request(`/reminders/${reminder.id}?version=${reminder.version}`, { method: "DELETE" }),
+  updateReminder: (reminder, payload, scope = "single"): Promise<Reminder> =>
+    request(`/reminders/${reminder.id}${scope === "future" ? "?scope=future" : ""}`, {
+      method: "PATCH",
+      ...body({ ...payload, version: reminder.version }),
+    }),
+  deleteReminder: (reminder, scope = "single"): Promise<void> =>
+    request(
+      `/reminders/${reminder.id}?version=${reminder.version}${scope === "future" ? "&scope=future" : ""}`,
+      { method: "DELETE" },
+    ),
   updateDayBoard: (columns, versions): Promise<Reminder[]> =>
     request("/reminders/day-board", { method: "PUT", ...body({ columns, versions }) }),
   categories: (): Promise<Category[]> => request("/categories"),

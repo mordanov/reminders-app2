@@ -30,7 +30,9 @@ function initialDraft(calendarId: string, date: string, reminder?: Reminder): Re
     due_at: reminder?.due_at ? localDateTimeValue(reminder.due_at) : `${date}T09:00`,
     completed: reminder?.completed ?? false,
     tag_ids: reminder?.tag_ids ?? [],
-    weekly_count: 1,
+    repeat: false,
+    recurrence_period: "DAILY",
+    recurrence_count: 2,
   };
 }
 
@@ -86,17 +88,24 @@ export function ReminderDialog({
     onError,
   });
   const updateMutation = useMutation({
-    mutationFn: (value: ReminderDraft) => api.updateReminder(reminder!, {
-      calendar_id: value.calendar_id,
-      text: value.text,
-      completed: value.completed,
-      due_date: value.kind === "DAY" ? value.due_date : null,
-      due_at: value.kind === "DATETIME" && value.due_at ? zonedDateTimeToIso(value.due_at) : null,
-      tag_ids:
-        value.calendar_id !== reminder?.calendar_id && value.tag_ids.length === 0
-          ? undefined
-          : value.tag_ids,
-    }),
+    mutationFn: (value: ReminderDraft) => {
+      const scope = reminder?.series_id && window.confirm(t("updateSeriesPrompt"))
+        ? "future"
+        : "single";
+      return api.updateReminder(reminder!, {
+        calendar_id: value.calendar_id,
+        text: value.text,
+        completed: value.completed,
+        due_date: value.kind === "DAY" ? value.due_date : null,
+        due_at: value.kind === "DATETIME" && value.due_at
+          ? zonedDateTimeToIso(value.due_at)
+          : null,
+        tag_ids:
+          value.calendar_id !== reminder?.calendar_id && value.tag_ids.length === 0
+            ? undefined
+            : value.tag_ids,
+      }, scope);
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["week"] });
       onOpenChange(false);
@@ -138,6 +147,19 @@ export function ReminderDialog({
     }
     if (draft.tag_ids.length > 10) {
       setError(t("tagLimit"));
+      return;
+    }
+    if (
+      !reminder &&
+      draft.repeat &&
+      (
+        !draft.recurrence_period ||
+        !draft.recurrence_count ||
+        draft.recurrence_count < 2 ||
+        draft.recurrence_count > 100
+      )
+    ) {
+      setError(t("repeatCountError"));
       return;
     }
     if (!reminder && duplicate && !allowDuplicate) {
@@ -236,18 +258,51 @@ export function ReminderDialog({
           </label>
         )}
         {!reminder ? (
-          <label className="field">
-            <span>{t("repeat")}</span>
-            <input
-              type="number"
-              min={1}
-              max={52}
-              value={draft.weekly_count}
-              onChange={(event) => setDraft({ ...draft, weekly_count: Number(event.target.value) })}
-              aria-describedby="repeat-help"
-            />
-            <small id="repeat-help">{t("repeatHelp")}</small>
-          </label>
+          <>
+            <label className="check field--wide">
+              <input
+                type="checkbox"
+                checked={draft.repeat}
+                onChange={(event) => setDraft({ ...draft, repeat: event.target.checked })}
+              />
+              {t("repeat")}
+            </label>
+            {draft.repeat ? (
+              <>
+                <label className="field">
+                  <span>{t("repeatPeriod")}</span>
+                  <select
+                    value={draft.recurrence_period ?? "DAILY"}
+                    onChange={(event) => setDraft({
+                      ...draft,
+                      recurrence_period: event.target.value as ReminderDraft["recurrence_period"],
+                    })}
+                  >
+                    <option value="DAILY">{t("repeatDaily")}</option>
+                    <option value="WEEKDAYS">{t("repeatWeekdays")}</option>
+                    <option value="BIWEEKLY">{t("repeatBiweekly")}</option>
+                    <option value="MONTHLY">{t("repeatMonthly")}</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span>{t("repeatCount")}</span>
+                  <input
+                    type="number"
+                    min={2}
+                    max={100}
+                    required
+                    value={draft.recurrence_count ?? 2}
+                    onChange={(event) => setDraft({
+                      ...draft,
+                      recurrence_count: Number(event.target.value),
+                    })}
+                    aria-describedby="repeat-help"
+                  />
+                  <small id="repeat-help">{t("repeatHelp")}</small>
+                </label>
+              </>
+            ) : null}
+          </>
         ) : null}
         <label className="check field--wide">
           <input

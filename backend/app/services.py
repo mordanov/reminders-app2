@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from calendar import monthrange
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -15,6 +16,7 @@ from app.models import (
     CalendarMember,
     FloatingCategory,
     FloatingTask,
+    RecurrencePeriod,
     Reminder,
     ReminderTag,
     Tag,
@@ -98,6 +100,56 @@ def weekly_due_at(value: datetime, week_offset: int, timezone_name: str) -> date
         )
     validate_workday(round_trip.date())
     return occurrence
+
+
+def recurrence_due_date(value: date, period: RecurrencePeriod, occurrence: int) -> date:
+    if occurrence < 0:
+        raise ValueError("occurrence must be non-negative")
+    if period == RecurrencePeriod.MONTHLY:
+        month_index = value.month - 1 + occurrence
+        year = value.year + month_index // 12
+        month = month_index % 12 + 1
+        result = date(year, month, min(value.day, monthrange(year, month)[1]))
+    elif period == RecurrencePeriod.WEEKLY:
+        result = value + timedelta(weeks=occurrence)
+    elif period == RecurrencePeriod.BIWEEKLY:
+        result = value + timedelta(weeks=2 * occurrence)
+    elif period == RecurrencePeriod.WEEKDAYS:
+        result = value
+        remaining = occurrence
+        while remaining:
+            result += timedelta(days=1)
+            if result.weekday() < 5:
+                remaining -= 1
+    else:
+        result = value
+        remaining = occurrence
+        while remaining:
+            result += timedelta(days=1)
+            if result.weekday() != 6:
+                remaining -= 1
+    if result.weekday() == 6:
+        result += timedelta(days=1)
+    validate_workday(result)
+    return result
+
+
+def recurrence_due_at(
+    value: datetime, period: RecurrencePeriod, occurrence: int, timezone_name: str
+) -> datetime:
+    zone = ZoneInfo(timezone_name)
+    base_wall_clock = normalize_due_at(value, timezone_name).astimezone(zone).replace(tzinfo=None)
+    due_date = recurrence_due_date(base_wall_clock.date(), period, occurrence)
+    wall_clock = datetime.combine(due_date, base_wall_clock.time())
+    result = wall_clock.replace(tzinfo=zone).astimezone(UTC)
+    round_trip = result.astimezone(zone).replace(tzinfo=None)
+    if round_trip != wall_clock:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "recurring copy falls in a daylight-saving time gap",
+        )
+    validate_workday(round_trip.date())
+    return result
 
 
 async def audit(
