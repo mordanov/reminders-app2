@@ -50,7 +50,7 @@ def test_ends_at_migration_backfills_and_enforces_nullable_intervals() -> None:
         conn.execute(
             sa.text(
                 "INSERT INTO reminders (id, kind, due_at) "
-            "VALUES (4, 'DATETIME', '2026-08-24 10:00:00')"
+                "VALUES (4, 'DATETIME', '2026-08-24 10:00:00')"
             )
         )
         for statement in (
