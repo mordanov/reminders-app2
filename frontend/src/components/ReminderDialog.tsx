@@ -90,7 +90,8 @@ export function ReminderDialog({
   const invalidateReminders = () => Promise.all(
     ["week", "month", "search"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
   );
-  const handleSaveError = (reason: unknown) => {
+  const handleSaveError = (reason: unknown, { session: requestSession }: ReminderMutation) => {
+    if (requestSession !== session.current) return;
     setError(reason instanceof ApiError && reason.detail ? reason.detail : t("genericError"));
     onError(reason);
   };

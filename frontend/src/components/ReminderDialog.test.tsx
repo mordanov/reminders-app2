@@ -279,6 +279,32 @@ describe("reminder dialog", () => {
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ text: "Fresh draft" })));
   });
 
+  it.each([false, true])("ignores a stale save error after reopening (editing=%s)", async (editing) => {
+    const user = userEvent.setup();
+    let reject!: (reason: unknown) => void;
+    const request = new Promise<typeof dayReminder>((_, fail) => { reject = fail; });
+    const create = vi.spyOn(api, "createReminder").mockImplementationOnce(async () => ({ items: [await request], warnings: [] }));
+    const update = vi.spyOn(api, "updateReminder").mockReturnValueOnce(request);
+    const onError = vi.fn();
+    const props = { onOpenChange: vi.fn(), calendars: [ownedCalendar], reminders: [], initialDate: "2026-08-24", onError };
+    const { client, rerender } = renderWithClient(<ReminderDialog {...props} open reminder={editing ? dayReminder : undefined} />);
+    if (!editing) await user.type(screen.getByRole("textbox"), "Old draft");
+    await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
+    await waitFor(() => expect(editing ? update : create).toHaveBeenCalled());
+    await user.click(screen.getByRole("button", { name: "Отмена" }));
+    rerender(<QueryClientProvider client={client}><ReminderDialog {...props} open={false} /></QueryClientProvider>);
+    rerender(<QueryClientProvider client={client}><ReminderDialog {...props} open /></QueryClientProvider>);
+    await user.type(screen.getByRole("textbox"), "Fresh draft");
+    await act(async () => {
+      reject(new ApiError(422, "failed", "Old session failure"));
+      await request.catch(() => undefined);
+    });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Сохранить без закрытия" })).toBeEnabled());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(onError).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox")).toHaveValue("Fresh draft");
+  });
+
   it("starts a fresh create after the dialog is closed and reopened", async () => {
     const user = userEvent.setup();
     const create = vi.spyOn(api, "createReminder").mockResolvedValue({ items: [dayReminder], warnings: [] });
