@@ -105,7 +105,15 @@ export interface SearchFilters {
   calendarId?: string;
 }
 
+export interface NotebookTab {
+  id: string;
+  title: string;
+  content: string;
+  position: number;
+}
+
 export interface Notebook {
+  tabs?: NotebookTab[];
   id: string;
   owner_id: string;
   title: string;

@@ -2,6 +2,12 @@
 
 > Where data originates, how it transforms, and where it ends up.
 
+## Notebook tab contract staging
+
+The frontend declares an optional `Notebook.tabs` and the backend defines standalone tab
+and validated tab-list schemas. Current notebook endpoints, demo storage, and ORM rows
+still exchange `content` only; no tab field is handled or returned until later rollout.
+
 ## Timed interval contract rollout
 
 Migration 0010 backfills `ends_at` on existing timed rows to one hour after `due_at`;

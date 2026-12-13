@@ -55,6 +55,7 @@ const testNotebook: Notebook = {
   owner_id: "user-demo",
   title: "My Test Notebook",
   content: "<p>Hello</p>",
+  tabs: [{ id: "00000000-0000-0000-0000-000000000001", title: "Страница 1", content: "<p>Hello</p>", position: 0 }],
   position: 0,
   version: 1,
   created_at: "2026-09-05T00:00:00Z",

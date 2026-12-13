@@ -239,6 +239,29 @@ class Message(BaseModel):
     detail: str
 
 
+class NotebookTabIn(BaseModel):
+    id: uuid.UUID
+    title: str = Field(min_length=1, max_length=100)
+    content: str = ""
+    position: int = Field(ge=0)
+
+
+class NotebookTabOut(NotebookTabIn):
+    pass
+
+
+class NotebookTabsIn(BaseModel):
+    tabs: list[NotebookTabIn] = Field(min_length=1, max_length=20)
+
+    @model_validator(mode="after")
+    def validate_tabs(self) -> NotebookTabsIn:
+        if len({tab.id for tab in self.tabs}) != len(self.tabs):
+            raise ValueError("Notebook tab IDs must be unique")
+        if sorted(tab.position for tab in self.tabs) != list(range(len(self.tabs))):
+            raise ValueError("Notebook tab positions must be contiguous starting at zero")
+        return self
+
+
 class NotebookCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
 
