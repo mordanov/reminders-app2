@@ -818,3 +818,34 @@ async def test_sunday_recurrence_occurrences_remain_editable(
         json={"version": first["version"], "due_at": "2026-08-29T11:00:00+02:00"},
     )
     assert shifted.status_code == 200, shifted.text
+
+
+@pytest.mark.parametrize("start", ["2026-08-29", "2026-08-30"])
+@pytest.mark.parametrize("kind", ["DAY", "DATETIME"])
+@pytest.mark.parametrize("bound", ["end", "count"])
+async def test_weekdays_weekend_start_moves_first_occurrence_to_monday(
+    client: AsyncClient, alice_headers: dict[str, str], start: str, kind: str, bound: str
+) -> None:
+    calendar = await create_calendar(client, alice_headers, "Weekend start")
+    payload = {
+        "calendar_id": calendar["id"],
+        "kind": kind,
+        "text": "weekday task",
+        "repeat": True,
+        "recurrence_period": "WEEKDAYS",
+        **({"due_date": start} if kind == "DAY" else {"due_at": f"{start}T09:00:00+02:00"}),
+        **({"recurrence_end_date": "2026-09-01"} if bound == "end" else {"recurrence_count": 2}),
+    }
+    response = await client.post("/api/reminders", headers=alice_headers, json=payload)
+    assert response.status_code == 201, response.text
+    items = response.json()["items"]
+    dates = [
+        item["due_date"]
+        if kind == "DAY"
+        else datetime.fromisoformat(item["due_at"])
+        .astimezone(ZoneInfo("Europe/Madrid"))
+        .date()
+        .isoformat()
+        for item in items
+    ]
+    assert dates == ["2026-08-31", "2026-09-01"]

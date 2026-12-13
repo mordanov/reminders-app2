@@ -25,8 +25,8 @@ _Avoid_: all occurrences, remaining after now
 <!-- source: backend/app/api.py:521 -->
 
 **Recurrence period**:
-`DAILY` advances every calendar day, `WEEKDAYS` advances Monday-Friday, `WEEKLY` advances
-one calendar week, `BIWEEKLY` advances two calendar weeks, and `MONTHLY` keeps the day
+`DAILY` advances every calendar day, `WEEKDAYS` includes only Monday-Friday (a weekend
+start advances to Monday), `WEEKLY` advances one calendar week, `BIWEEKLY` advances two calendar weeks, and `MONTHLY` keeps the day
 of month where possible and otherwise clamps to the month's final day.
 _Avoid_: schedule, repeat text
 <!-- source: backend/app/services.py:105 -->

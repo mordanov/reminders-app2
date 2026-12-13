@@ -13,10 +13,13 @@ series; the demo remains count-based until the frontend follow-up.
 **Sink:** PostgreSQL `reminders` and `reminder_tags` rows plus the HTTP creation result and SSE event.  
 **Transformations:**
 1. Validate calendar access, tags, due shape, repeat flag, period, and inclusive end date or legacy 2–100 count. Non-repeating reminders still reject Sundays.
-2. Generate up to 1000 recurrence dates or local wall-clock times; daily includes Sundays, weekdays skip weekends after the first occurrence, and monthly dates clamp to the last day. Reject DST gaps.
+2. Generate up to 1000 recurrence dates or local wall-clock times; daily includes Sundays, weekdays skip weekends including the first occurrence, and monthly dates clamp to the last day. Reject DST gaps.
 3. Assign one series UUID, recurrence index, derived count, end date, and period to every generated reminder. Legacy count series use the last occurrence date as their end date.
 4. Insert all rows and tags in one transaction and return the created occurrences.
 5. A save-without-closing retains the first returned reminder and its version for later updates; successful dialog saves invalidate week, month, and search caches.
+
+Migration 0009 backfills the end date from the latest active occurrence, or the latest
+deleted occurrence if none remain active; timed occurrences use `APP_TIMEZONE`.
 
 **Shape at each step:** frontend `ReminderDraft` and `ReminderCreatePayload`; API `ReminderCreate` (period and count or end date only when repeat is enabled); backend `Reminder` rows plus tag IDs; `ReminderCreateResult`.
 **Source:** `frontend/src/components/ReminderDialog.tsx:79`, `backend/app/api.py:414`.

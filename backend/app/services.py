@@ -119,6 +119,8 @@ def recurrence_due_date(value: date, period: RecurrencePeriod, occurrence: int) 
         result = value + timedelta(weeks=2 * occurrence)
     elif period == RecurrencePeriod.WEEKDAYS:
         result = value
+        if result.weekday() >= 5:
+            result += timedelta(days=7 - result.weekday())
         remaining = occurrence
         while remaining:
             result += timedelta(days=1)

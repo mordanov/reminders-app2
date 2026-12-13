@@ -13,6 +13,10 @@ from app.db import Base
 
 
 @pytest.mark.parametrize(
+    ("timezone", "timed_end"),
+    [("Europe/Madrid", "2026-08-25"), ("America/New_York", "2026-08-24")],
+)
+@pytest.mark.parametrize(
     "constraint_name",
     [
         "ck_reminders_ck_reminders_reminder_recurrence_shape",
@@ -21,7 +25,11 @@ from app.db import Base
 )
 def test_recurrence_migration_backfills_local_dates_and_changes_constraint(
     constraint_name: str,
+    timezone: str,
+    timed_end: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setenv("APP_TIMEZONE", timezone)
     path = Path(__file__).parents[1] / "alembic/versions/20261213_0009_recurrence_end_date.py"
     spec = importlib.util.spec_from_file_location("recurrence_migration", path)
     assert spec and spec.loader
@@ -39,6 +47,7 @@ def test_recurrence_migration_backfills_local_dates_and_changes_constraint(
         sa.Column("recurrence_count", sa.Integer),
         sa.Column("due_date", sa.Date),
         sa.Column("due_at", sa.DateTime(timezone=True)),
+        sa.Column("deleted_at", sa.DateTime(timezone=True)),
         sa.CheckConstraint(
             "(series_id IS NULL AND recurrence_period IS NULL AND recurrence_index IS NULL "
             "AND recurrence_count IS NULL) OR "
@@ -101,6 +110,9 @@ def test_recurrence_migration_backfills_local_dates_and_changes_constraint(
                 },
             ],
         )
+        conn.execute(
+            sa.text("UPDATE reminders SET deleted_at = '2026-10-01' WHERE id IN (2, 4, 5)")
+        )
         with Operations.context(
             MigrationContext.configure(conn, opts={"target_metadata": Base.metadata})
         ):
@@ -109,8 +121,8 @@ def test_recurrence_migration_backfills_local_dates_and_changes_constraint(
             sa.text("SELECT id, recurrence_end_date FROM reminders ORDER BY id")
         ).all()
         assert [tuple(row) for row in rows] == [
-            (1, "2026-08-26"),
-            (2, "2026-08-26"),
+            (1, timed_end),
+            (2, timed_end),
             (3, None),
             (4, "2026-09-02"),
             (5, "2026-09-02"),

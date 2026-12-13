@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 import sqlalchemy as sa
 
 from alembic import op
+from app.config import Settings
 
 revision: str = "20261213_0009"
 down_revision: str | None = "20261213_0008"
@@ -42,20 +43,21 @@ def upgrade() -> None:
 
     reminders = sa.Table("reminders", sa.MetaData(), autoload_with=connection)
     rows = connection.execute(
-        sa.select(reminders.c.series_id, reminders.c.due_date, reminders.c.due_at).where(
-            reminders.c.series_id.is_not(None)
-        )
+        sa.select(
+            reminders.c.series_id, reminders.c.due_date, reminders.c.due_at, reminders.c.deleted_at
+        ).where(reminders.c.series_id.is_not(None))
     )
-    ends: dict[object, date] = {}
-    madrid = ZoneInfo("Europe/Madrid")
-    for series_id, due_date, due_at in rows:
+    ends: dict[object, tuple[bool, date]] = {}
+    timezone = ZoneInfo(Settings().app_timezone)
+    for series_id, due_date, due_at, deleted_at in rows:
         if due_date is None:
             if due_at.tzinfo is None:
                 due_at = due_at.replace(tzinfo=UTC)
-            due_date = due_at.astimezone(madrid).date()
-        if series_id not in ends or due_date > ends[series_id]:
-            ends[series_id] = due_date
-    for series_id, end_date in ends.items():
+            due_date = due_at.astimezone(timezone).date()
+        candidate = (deleted_at is None, due_date)
+        if series_id not in ends or candidate > ends[series_id]:
+            ends[series_id] = candidate
+    for series_id, (_, end_date) in ends.items():
         connection.execute(
             reminders.update()
             .where(reminders.c.series_id == series_id)
