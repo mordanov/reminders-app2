@@ -129,6 +129,100 @@ async def test_tags_weekly_reminders_search_and_stale_version(
     assert sunday.status_code == 422
 
 
+async def test_recurring_series_periods_and_future_changes(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    calendar = await create_calendar(client, alice_headers)
+    cases = [
+        ("DAILY", "2026-08-29", ["2026-08-29", "2026-08-31", "2026-09-01"]),
+        ("WEEKDAYS", "2026-08-28", ["2026-08-28", "2026-08-31", "2026-09-01"]),
+        ("BIWEEKLY", "2026-08-24", ["2026-08-24", "2026-09-07", "2026-09-21"]),
+        ("MONTHLY", "2026-01-31", ["2026-01-31", "2026-02-28", "2026-03-31"]),
+    ]
+
+    series_ids: list[str] = []
+    for period, due_date, expected_dates in cases:
+        created = await client.post(
+            "/api/reminders",
+            headers=alice_headers,
+            json={
+                "calendar_id": calendar["id"],
+                "kind": "DAY",
+                "text": period,
+                "due_date": due_date,
+                "repeat": True,
+                "recurrence_period": period,
+                "recurrence_count": 3,
+            },
+        )
+        assert created.status_code == 201, created.text
+        items = created.json()["items"]
+        assert [item["due_date"] for item in items] == expected_dates
+        assert len({item["series_id"] for item in items}) == 1
+        assert [item["recurrence_index"] for item in items] == [0, 1, 2]
+        series_ids.append(items[0]["series_id"])
+
+    invalid = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DAY",
+            "text": "invalid count",
+            "due_date": "2026-08-24",
+            "repeat": True,
+            "recurrence_period": "DAILY",
+            "recurrence_count": 1,
+        },
+    )
+    assert invalid.status_code == 422
+
+    editable = await client.get(
+        f"/api/search?calendar_id={calendar['id']}&text=BIWEEKLY",
+        headers=alice_headers,
+    )
+    items = editable.json()
+    second = items[1]
+    changed = await client.patch(
+        f"/api/reminders/{second['id']}?scope=future",
+        headers=alice_headers,
+        json={
+            "version": second["version"],
+            "text": "updated series",
+            "due_date": "2026-09-08",
+        },
+    )
+    assert changed.status_code == 200, changed.text
+
+    updated = await client.get(
+        f"/api/search?calendar_id={calendar['id']}&text=BIWEEKLY",
+        headers=alice_headers,
+    )
+    assert len(updated.json()) == 1
+    assert updated.json()[0]["due_date"] == "2026-08-24"
+    updated_future = await client.get(
+        f"/api/search?calendar_id={calendar['id']}&text=updated+series",
+        headers=alice_headers,
+    )
+    assert [item["due_date"] for item in updated_future.json()] == [
+        "2026-09-08",
+        "2026-09-22",
+    ]
+
+    removed = await client.delete(
+        f"/api/reminders/{second['id']}?version={changed.json()['version']}&scope=future",
+        headers=alice_headers,
+    )
+    assert removed.status_code == 200, removed.text
+    remaining = await client.get(
+        f"/api/search?calendar_id={calendar['id']}&text=updated+series",
+        headers=alice_headers,
+    )
+    assert remaining.json() == []
+
+    assert len({series_id for series_id in series_ids if series_id}) == len(cases)
+
+
 async def test_day_board_floating_tasks_and_soft_delete(
     client: AsyncClient, alice_headers: dict[str, str], bob_headers: dict[str, str]
 ) -> None:

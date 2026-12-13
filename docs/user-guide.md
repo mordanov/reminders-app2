@@ -34,12 +34,18 @@ Activate a day card's add control to open the reminder dialog.
 - Enter up to 2,000 characters.
 - Add up to 10 tags. Tags are shared within the selected calendar and autocomplete as
   you type.
-- Set weekly copies from 1 through 52. The number includes the original reminder.
-  Every generated copy is independent afterward.
+- Turn on **Repeat** to create 2 through 100 occurrences, including the original.
+  Supported periods are every day, working days, every two weeks, and every month.
+  Daily and monthly dates that would fall on Sunday move to Monday because the planner
+  intentionally shows Monday through Saturday. Working days repeat Monday through
+  Friday.
 
 The application warns about an exact duplicate but allows you to confirm it. Open any
 reminder to read long text or edit, complete, move, or delete it. Moving a reminder to
-another calendar creates matching destination tags automatically.
+another calendar creates matching destination tags automatically. When editing or
+deleting a repeated reminder, choose between only the selected occurrence and that
+occurrence plus all following ones. Moving the selected date and applying the change to
+following occurrences shifts their dates by the same amount.
 
 Drag day reminders to reorder them. Dragging one to another visible day places it at
 the end of that day's date-only list. Use the edit dialog to move timed reminders or to

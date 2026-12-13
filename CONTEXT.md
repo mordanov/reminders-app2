@@ -1,0 +1,32 @@
+# Reminders domain
+
+Collaborative planning of date-only and timed reminders in private and shared calendars.
+
+## Language
+
+**Reminder**:
+A scheduled piece of work owned by one calendar. A reminder is either date-only (`DAY`)
+or assigned an exact local date and time (`DATETIME`).
+_Avoid_: copy, event
+<!-- source: backend/app/models.py:136 -->
+
+**Recurrence series**:
+A group of reminders created together from one repeat request. Every occurrence has
+the same non-null `series_id`, a stable zero-based `recurrence_index`, recurrence period,
+and total occurrence count. Use this term instead of "copies" when an operation must
+address several related reminders.
+_Avoid_: copies, duplicated reminders
+<!-- source: backend/app/models.py:169 -->
+
+**Future occurrences**:
+The selected occurrence and every active occurrence with a greater index in the same
+recurrence series. Earlier occurrences and already deleted occurrences are excluded.
+_Avoid_: all occurrences, remaining after now
+<!-- source: backend/app/api.py:521 -->
+
+**Recurrence period**:
+`DAILY` advances through supported planner days (Monday-Saturday), `WEEKDAYS` advances
+Monday-Friday, `BIWEEKLY` advances by two calendar weeks, and `MONTHLY` keeps the day of
+month where possible and otherwise clamps to the month's final day.
+_Avoid_: schedule, repeat text
+<!-- source: backend/app/services.py:105 -->

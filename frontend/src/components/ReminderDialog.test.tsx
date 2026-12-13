@@ -44,7 +44,9 @@ describe("reminder dialog", () => {
     fireEvent.change(screen.getByLabelText("Дата и время"), { target: { value: "2026-08-25T14:30" } });
     await user.click(screen.getByRole("radio", { name: "На день" }));
     await user.click(screen.getByRole("radio", { name: "Со временем" }));
-    const repeat = screen.getByText("Повторить по неделям").closest("label")!.querySelector("input")!;
+    await user.click(screen.getByRole("checkbox", { name: "Повторить" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Период" }), "BIWEEKLY");
+    const repeat = screen.getByText("Число повторений").closest("label")!.querySelector("input")!;
     await user.clear(repeat);
     await user.type(repeat, "3");
     await user.click(screen.getByRole("checkbox", { name: "Выполнено" }));
@@ -68,7 +70,9 @@ describe("reminder dialog", () => {
       due_date: null,
       completed: true,
       tag_ids: [],
-      weekly_count: 3,
+      repeat: true,
+      recurrence_period: "BIWEEKLY",
+      recurrence_count: 3,
     });
     expect(payload.due_at).toMatch(/^2026-08-25T/);
     expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -120,8 +124,46 @@ describe("reminder dialog", () => {
     await waitFor(() => expect(api.updateReminder).toHaveBeenCalledWith(
       timedReminder,
       expect.objectContaining({ text: "Updated", due_date: null }),
+      "single",
     ));
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("asks whether to update the current repeated reminder or all following ones", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const update = vi.spyOn(api, "updateReminder").mockResolvedValue({
+      ...dayReminder,
+      text: "Updated",
+      version: 2,
+    });
+    const repeated = {
+      ...dayReminder,
+      series_id: "series-1",
+      recurrence_period: "DAILY" as const,
+      recurrence_index: 1,
+      recurrence_count: 4,
+    };
+    renderWithClient(
+      <ReminderDialog
+        open
+        onOpenChange={vi.fn()}
+        calendars={[ownedCalendar]}
+        reminders={[repeated]}
+        initialDate="2026-08-25"
+        reminder={repeated}
+        onError={vi.fn()}
+      />,
+    );
+    const text = screen.getByText("Текст напоминания").closest("label")!.querySelector("textarea")!;
+    await user.clear(text);
+    await user.type(text, "Updated");
+    await user.click(screen.getByRole("button", { name: "Сохранить" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(
+      repeated,
+      expect.objectContaining({ text: "Updated" }),
+      "future",
+    ));
   });
 
   it("enforces the ten-tag limit and supports cancellation", async () => {

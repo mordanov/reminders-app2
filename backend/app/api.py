@@ -4,7 +4,7 @@ import json
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, timedelta
-from typing import Annotated, cast
+from typing import Annotated, Literal, cast
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -23,6 +23,7 @@ from app.models import (
     FloatingTask,
     HabitTracker,
     Notebook,
+    RecurrencePeriod,
     Reminder,
     ReminderKind,
     ReminderTag,
@@ -75,6 +76,8 @@ from app.services import (
     audit,
     copy_tags_for_calendar_move,
     normalize_due_at,
+    recurrence_due_at,
+    recurrence_due_date,
     reminder_tag_ids,
     remove_calendar_from_preferences,
     replace_reminder_tags,
@@ -84,7 +87,6 @@ from app.services import (
     soft_delete_calendar_contents,
     validate_tag_ids,
     validate_workday,
-    weekly_due_at,
 )
 
 router = APIRouter(prefix="/api")
@@ -433,10 +435,24 @@ async def create_reminders(
     validate_workday(base_date)
     items: list[Reminder] = []
     warnings: list[str] = []
-    for offset in range(payload.weekly_count):
-        due_date = payload.due_date + timedelta(weeks=offset) if payload.due_date else None
+    recurring = payload.repeat or payload.weekly_count > 1
+    recurrence_period = payload.recurrence_period or RecurrencePeriod.WEEKLY
+    if payload.repeat:
+        assert payload.recurrence_count is not None
+        occurrence_count = payload.recurrence_count
+    else:
+        occurrence_count = payload.weekly_count
+    series_id = uuid.uuid4() if recurring else None
+    for offset in range(occurrence_count):
+        due_date = (
+            recurrence_due_date(payload.due_date, recurrence_period, offset)
+            if payload.due_date
+            else None
+        )
         due_at = (
-            weekly_due_at(payload.due_at, offset, settings.app_timezone) if payload.due_at else None
+            recurrence_due_at(payload.due_at, recurrence_period, offset, settings.app_timezone)
+            if payload.due_at
+            else None
         )
         duplicate = await session.scalar(
             select(Reminder.id).where(
@@ -468,6 +484,10 @@ async def create_reminders(
             due_at=due_at,
             day_order=day_order,
             completed=payload.completed,
+            series_id=series_id,
+            recurrence_period=recurrence_period if recurring else None,
+            recurrence_index=offset if recurring else None,
+            recurrence_count=occurrence_count if recurring else None,
         )
         session.add(item)
         await session.flush()
@@ -487,6 +507,7 @@ async def update_reminder(
     session: Session,
     user: CurrentUser,
     settings: AppSettings,
+    scope: Annotated[Literal["single", "future"], Query()] = "single",
 ) -> ReminderOut:
     reminder = await session.scalar(
         select(Reminder).where(Reminder.id == reminder_id, Reminder.deleted_at.is_(None))
@@ -496,44 +517,92 @@ async def update_reminder(
     await require_calendar_access(session, reminder.calendar_id, user.id)
     if reminder.version != payload.version:
         raise HTTPException(status.HTTP_409_CONFLICT, "stale reminder version")
+    targets = [reminder]
+    if scope == "future" and reminder.series_id is not None:
+        targets = list(
+            (
+                await session.scalars(
+                    select(Reminder)
+                    .where(
+                        Reminder.series_id == reminder.series_id,
+                        Reminder.recurrence_index >= reminder.recurrence_index,
+                        Reminder.deleted_at.is_(None),
+                    )
+                    .order_by(Reminder.recurrence_index)
+                )
+            ).all()
+        )
+    elif scope == "future":
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "reminder does not belong to a series"
+        )
+    original_due_date = reminder.due_date
+    original_due_at = reminder.due_at
     target_calendar_id = payload.calendar_id or reminder.calendar_id
     calendar_changed = target_calendar_id != reminder.calendar_id
-    original_due_date = reminder.due_date
     if calendar_changed:
         await require_calendar_access(session, target_calendar_id, user.id)
-        if payload.tag_ids is None:
-            await copy_tags_for_calendar_move(session, reminder.id, target_calendar_id)
-        reminder.calendar_id = target_calendar_id
-    if payload.text is not None:
-        reminder.text = payload.text
-    if payload.completed is not None:
-        reminder.completed = payload.completed
-    if reminder.kind == ReminderKind.DAY and payload.due_at is not None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "DAY reminder forbids due_at")
-    if reminder.kind == ReminderKind.DATETIME and payload.due_date is not None:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "DATETIME reminder forbids due_date"
+    date_delta = (
+        payload.due_date - original_due_date
+        if payload.due_date is not None and original_due_date is not None
+        else None
+    )
+    time_delta = (
+        normalize_due_at(payload.due_at, settings.app_timezone)
+        - (
+            original_due_at.replace(tzinfo=UTC)
+            if original_due_at.tzinfo is None
+            else original_due_at
         )
-    target_due_date = payload.due_date or reminder.due_date
-    if target_due_date is not None and (calendar_changed or target_due_date != original_due_date):
-        validate_workday(target_due_date)
-        reminder.due_date = target_due_date
-        maximum = await session.scalar(
-            select(func.max(Reminder.day_order)).where(
-                Reminder.calendar_id == target_calendar_id,
-                Reminder.due_date == target_due_date,
-                Reminder.id != reminder.id,
-                Reminder.deleted_at.is_(None),
+        if payload.due_at is not None and original_due_at is not None
+        else None
+    )
+    for item in targets:
+        await require_calendar_access(session, item.calendar_id, user.id)
+        if item.kind == ReminderKind.DAY and payload.due_at is not None:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "DAY reminder forbids due_at"
             )
+        if item.kind == ReminderKind.DATETIME and payload.due_date is not None:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "DATETIME reminder forbids due_date"
+            )
+        if calendar_changed:
+            if payload.tag_ids is None:
+                await copy_tags_for_calendar_move(session, item.id, target_calendar_id)
+            item.calendar_id = target_calendar_id
+        if payload.text is not None:
+            item.text = payload.text
+        if payload.completed is not None:
+            item.completed = payload.completed
+        target_due_date = (
+            item.due_date + date_delta
+            if date_delta is not None and item.due_date is not None
+            else item.due_date
         )
-        reminder.day_order = int(maximum if maximum is not None else -1) + 1
-    if payload.due_at is not None:
-        reminder.due_at = normalize_due_at(payload.due_at, settings.app_timezone)
-    if payload.tag_ids is not None:
-        await validate_tag_ids(session, target_calendar_id, payload.tag_ids)
-        await replace_reminder_tags(session, reminder.id, payload.tag_ids)
-    reminder.version += 1
-    await audit(session, user, "reminder.update", "reminder", reminder.id)
+        if target_due_date is not None and (calendar_changed or target_due_date != item.due_date):
+            validate_workday(target_due_date)
+            item.due_date = target_due_date
+            maximum = await session.scalar(
+                select(func.max(Reminder.day_order)).where(
+                    Reminder.calendar_id == target_calendar_id,
+                    Reminder.due_date == target_due_date,
+                    Reminder.id != item.id,
+                    Reminder.deleted_at.is_(None),
+                )
+            )
+            item.day_order = int(maximum if maximum is not None else -1) + 1
+        if time_delta is not None and item.due_at is not None:
+            item_due_at = (
+                item.due_at.replace(tzinfo=UTC) if item.due_at.tzinfo is None else item.due_at
+            )
+            item.due_at = item_due_at + time_delta
+            normalize_due_at(item.due_at, settings.app_timezone)
+        if payload.tag_ids is not None:
+            await validate_tag_ids(session, target_calendar_id, payload.tag_ids)
+            await replace_reminder_tags(session, item.id, payload.tag_ids)
+        item.version += 1
+        await audit(session, user, "reminder.update", "reminder", item.id)
     await session.commit()
     await publish(request, "reminder.updated", reminder.id)
     return (await reminder_outputs(session, [reminder]))[0]
@@ -546,6 +615,7 @@ async def delete_reminder(
     request: Request,
     session: Session,
     user: CurrentUser,
+    scope: Annotated[Literal["single", "future"], Query()] = "single",
 ) -> Message:
     reminder = await session.scalar(
         select(Reminder).where(Reminder.id == reminder_id, Reminder.deleted_at.is_(None))
@@ -555,8 +625,28 @@ async def delete_reminder(
     await require_calendar_access(session, reminder.calendar_id, user.id)
     if reminder.version != version:
         raise HTTPException(status.HTTP_409_CONFLICT, "stale reminder version")
-    reminder.deleted_at = datetime.now(UTC)
-    await audit(session, user, "reminder.delete", "reminder", reminder.id)
+    targets = [reminder]
+    if scope == "future":
+        if reminder.series_id is None:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "reminder does not belong to a series"
+            )
+        targets = list(
+            (
+                await session.scalars(
+                    select(Reminder).where(
+                        Reminder.series_id == reminder.series_id,
+                        Reminder.recurrence_index >= reminder.recurrence_index,
+                        Reminder.deleted_at.is_(None),
+                    )
+                )
+            ).all()
+        )
+    deleted_at = datetime.now(UTC)
+    for item in targets:
+        await require_calendar_access(session, item.calendar_id, user.id)
+        item.deleted_at = deleted_at
+        await audit(session, user, "reminder.delete", "reminder", item.id)
     await session.commit()
     await publish(request, "reminder.deleted", reminder.id)
     return Message(detail="reminder scheduled for purge")

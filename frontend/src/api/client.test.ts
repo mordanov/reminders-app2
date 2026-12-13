@@ -59,7 +59,9 @@ const draft: ReminderDraft = {
   due_at: null,
   completed: false,
   tag_ids: [],
-  weekly_count: 1,
+  repeat: false,
+  recurrence_period: null,
+  recurrence_count: null,
 };
 
 describe("HTTP API contract", () => {
@@ -94,7 +96,9 @@ describe("HTTP API contract", () => {
     await httpApi.search({});
     await httpApi.createReminder(draft);
     await httpApi.updateReminder(reminder, { completed: true });
+    await httpApi.updateReminder(reminder, { text: "Series" }, "future");
     await httpApi.deleteReminder(reminder);
+    await httpApi.deleteReminder(reminder, "future");
     await httpApi.updateDayBoard(
       [{ date: "2026-08-24", reminder_ids: [reminder.id] }],
       { [reminder.id]: reminder.version },
@@ -126,6 +130,8 @@ describe("HTTP API contract", () => {
     expect(calls).toContainEqual(["/api/reminders/day-board", "PUT", JSON.stringify({ columns: [{ date: "2026-08-24", reminder_ids: [reminder.id] }], versions: { [reminder.id]: reminder.version } })]);
     expect(calls).toContainEqual(["/api/calendars/calendar-1/shares", "POST", JSON.stringify({ username: "alex", role: "EDITOR" })]);
     expect(calls).toContainEqual(["/api/reminders/reminder-1", "PATCH", JSON.stringify({ completed: true, version: 4 })]);
+    expect(calls).toContainEqual(["/api/reminders/reminder-1?scope=future", "PATCH", JSON.stringify({ text: "Series", version: 4 })]);
+    expect(calls).toContainEqual(["/api/reminders/reminder-1?version=4&scope=future", "DELETE", undefined]);
     expect(calls).toContainEqual(["/api/categories/category-1", "PATCH", JSON.stringify({ name: "Reading", version: 2 })]);
     expect(calls).toContainEqual(["/api/floating-tasks/floating-1", "PATCH", JSON.stringify({ category_id: "category-2", completed: true, version: 5 })]);
     expect(calls).toContainEqual(["/api/months/2026-09?calendar_ids=calendar-1", "GET", undefined]);

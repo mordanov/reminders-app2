@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "./i18n";
 import App from "./App";
 import { api } from "./api/client";
-import { resetDemoState } from "./api/demo";
+import { demoApi, resetDemoState } from "./api/demo";
 import { startOfWorkWeek, toDateKey } from "./lib/date";
 import { filterWeekReminders, reorderedCategoryIds, visibleCategories } from "./lib/planner";
 import { ApiError } from "./types";
@@ -145,6 +145,31 @@ describe("planner app", () => {
     await user.click(screen.getAllByRole("button", { name: "Удалить" })[0]);
     expect(remove).not.toHaveBeenCalled();
     expect(confirm).toHaveBeenCalled();
+  });
+
+  it("passes the chosen following-series scope when deleting a repeated reminder", async () => {
+    const user = userEvent.setup();
+    const calendars = await demoApi.calendars();
+    const week = toDateKey(startOfWorkWeek());
+    const created = await demoApi.createReminder({
+      calendar_id: calendars[0].id,
+      kind: "DAY",
+      text: "Recurring deletion",
+      due_date: week,
+      due_at: null,
+      completed: false,
+      tag_ids: [],
+      repeat: true,
+      recurrence_period: "BIWEEKLY",
+      recurrence_count: 2,
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const remove = vi.spyOn(api, "deleteReminder");
+    renderApp();
+    await screen.findAllByText("Recurring deletion");
+    const reminderItem = screen.getAllByText("Recurring deletion")[0].closest("li")!;
+    await user.click(reminderItem.querySelector('button[aria-label="Удалить"]')!);
+    await waitFor(() => expect(remove).toHaveBeenCalledWith(created.items[0], "future"));
   });
 
   it("recovers from stale conflicts and reports generic mutation errors", async () => {

@@ -44,7 +44,9 @@ describe("demo API", () => {
       due_at: null,
       completed: false,
       tag_ids: [],
-      weekly_count: 2,
+      repeat: true,
+      recurrence_period: "BIWEEKLY",
+      recurrence_count: 2,
     });
     expect(dayResult.items).toHaveLength(2);
     const duplicate = await demoApi.createReminder({
@@ -55,7 +57,9 @@ describe("demo API", () => {
       due_at: null,
       completed: false,
       tag_ids: [],
-      weekly_count: 1,
+      repeat: false,
+      recurrence_period: null,
+      recurrence_count: null,
     });
     expect(duplicate.warnings).toHaveLength(1);
 
@@ -67,7 +71,9 @@ describe("demo API", () => {
       due_at: "2026-08-25T09:00:00Z",
       completed: true,
       tag_ids: [],
-      weekly_count: 1,
+      repeat: false,
+      recurrence_period: null,
+      recurrence_count: null,
     });
     expect(timed.items[0].day_order).toBeNull();
 
@@ -85,6 +91,34 @@ describe("demo API", () => {
     expect(changed).toHaveLength(1);
     await demoApi.deleteReminder(updated);
     expect((await demoApi.search({ text: "Coverage task" })).some((item) => item.id === updated.id)).toBe(false);
+  });
+
+  it("moves future date-only reminders by calendar days across daylight-saving time", async () => {
+    const calendar = (await demoApi.calendars())[0];
+    const created = await demoApi.createReminder({
+      calendar_id: calendar.id,
+      kind: "DAY",
+      text: "DST series",
+      due_date: "2026-03-28",
+      due_at: null,
+      completed: false,
+      tag_ids: [],
+      repeat: true,
+      recurrence_period: "DAILY",
+      recurrence_count: 3,
+    });
+
+    await demoApi.updateReminder(
+      created.items[0],
+      { due_date: "2026-03-30" },
+      "future",
+    );
+
+    expect(
+      (await demoApi.search({ text: "DST series" }))
+        .sort((left, right) => (left.recurrence_index ?? 0) - (right.recurrence_index ?? 0))
+        .map((item) => item.due_date),
+    ).toEqual(["2026-03-30", "2026-04-01", "2026-04-02"]);
   });
 
   it("supports personal/global categories and floating task lifecycle", async () => {

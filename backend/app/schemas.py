@@ -5,7 +5,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.models import Locale, ReminderKind, ShareRole
+from app.models import Locale, RecurrencePeriod, ReminderKind, ShareRole
 
 
 class APIModel(BaseModel):
@@ -67,7 +67,10 @@ class ReminderCreate(BaseModel):
     due_at: datetime | None = None
     completed: bool = False
     tag_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
-    weekly_count: int = Field(default=1, ge=1, le=52)
+    repeat: bool = False
+    recurrence_period: RecurrencePeriod | None = None
+    recurrence_count: int | None = Field(default=None, ge=2, le=100)
+    weekly_count: int = Field(default=1, ge=1, le=100)
 
     @model_validator(mode="after")
     def validate_due_shape(self) -> ReminderCreate:
@@ -77,6 +80,12 @@ class ReminderCreate(BaseModel):
             self.due_at is None or self.due_date is not None
         ):
             raise ValueError("DATETIME reminders require due_at and forbid due_date")
+        if self.repeat and (self.recurrence_period is None or self.recurrence_count is None):
+            raise ValueError("repeated reminders require a period and count")
+        if not self.repeat and (
+            self.recurrence_period is not None or self.recurrence_count is not None
+        ):
+            raise ValueError("recurrence fields require repeat=true")
         return self
 
 
@@ -99,6 +108,10 @@ class ReminderOut(APIModel):
     due_at: datetime | None
     day_order: int | None
     completed: bool
+    series_id: uuid.UUID | None
+    recurrence_period: RecurrencePeriod | None
+    recurrence_index: int | None
+    recurrence_count: int | None
     version: int
     tag_ids: list[uuid.UUID] = Field(default_factory=list)
     created_at: datetime
