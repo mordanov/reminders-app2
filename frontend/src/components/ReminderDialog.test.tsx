@@ -124,10 +124,17 @@ describe("reminder dialog", () => {
     await user.type(text, "Saved draft");
     await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Сохранить без закрытия" })).toBeEnabled());
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
     await user.type(text, " updated");
     await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
-    await waitFor(() => expect(update).toHaveBeenCalled());
+    await waitFor(() => expect(update).toHaveBeenCalledWith(
+      created,
+      expect.objectContaining({ text: "Saved draft updated" }),
+      "single",
+    ));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Сохранить без закрытия" })).toBeEnabled());
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
     expect(create).toHaveBeenCalledTimes(1);
   });
 
