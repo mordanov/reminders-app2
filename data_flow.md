@@ -4,6 +4,12 @@
 
 ## Recurring reminder creation
 
+**Contract transition:** `ReminderCreate` requires period and end date for repeats,
+forbids them for non-repeats, and rejects input count; `ReminderOut` includes the end
+date and output count. The model declares the nullable end-date column. The dialog,
+demo generation, API generation, and database migration still use the old count-based
+flow and must be updated before this contract can work end-to-end.
+
 **Source:** Reminder dialog -> `POST /api/reminders` with `ReminderCreate`.  
 **Sink:** PostgreSQL `reminders` and `reminder_tags` rows plus the HTTP creation result and SSE event.  
 **Transformations:**
@@ -13,7 +19,7 @@
 4. Insert all rows and tags in one transaction and return the created occurrences.
 5. A save-without-closing retains the first returned reminder and its version for later updates; successful dialog saves invalidate week, month, and search caches.
 
-**Shape at each step:** frontend `ReminderDraft` and `ReminderCreatePayload`; API `ReminderCreate` (recurrence period and count are included only when repeat is enabled); backend `Reminder` rows plus tag IDs; `ReminderCreateResult`.
+**Shape at each step:** frontend `ReminderDraft` and `ReminderCreatePayload`; API `ReminderCreate` (period and end date only when repeat is enabled); backend `Reminder` rows plus tag IDs; `ReminderCreateResult`. The transformations above describe the legacy implementation until the planned follow-up.
 **Source:** `frontend/src/components/ReminderDialog.tsx:79`, `backend/app/api.py:414`.
 
 ## Edit or delete one reminder / future occurrences

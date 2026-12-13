@@ -34,7 +34,8 @@ _Avoid_: schedule, repeat text
 **Recurrence end date**:
 The final calendar date on which an occurrence may be created. It is inclusive, applies
 to the selected recurrence period, and is used by the UI instead of a user-entered
-occurrence count.
+occurrence count. The create contract requires it for repeated reminders; output also
+retains the occurrence count.
 _Avoid_: repeat count, until date, number of repetitions
 
 **Timed reminder interval**:

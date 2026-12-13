@@ -28,6 +28,7 @@ const reminder: Reminder = {
   due_at: null,
   day_order: 0,
   completed: false,
+  recurrence_end_date: null,
   version: 4,
   tag_ids: [],
   created_at: "2026-08-20T00:00:00Z",
@@ -64,10 +65,10 @@ const draft: ReminderCreatePayload = {
 
 describe("HTTP API contract", () => {
   it("requires recurrence fields only for repeating creation payloads", () => {
-    type Base = Omit<ReminderDraft, "repeat" | "recurrence_period" | "recurrence_count">;
+    type Base = Omit<ReminderDraft, "repeat" | "recurrence_period" | "recurrence_end_date">;
     type Payload = Base & (
-      | { repeat: false; recurrence_period?: never; recurrence_count?: never }
-      | { repeat: true; recurrence_period: RecurrencePeriod; recurrence_count: number }
+      | { repeat: false; recurrence_period?: never; recurrence_end_date?: never }
+      | { repeat: true; recurrence_period: RecurrencePeriod; recurrence_end_date: string }
     );
     expectTypeOf<Parameters<typeof httpApi.createReminder>[0]>().toEqualTypeOf<Payload>();
   });

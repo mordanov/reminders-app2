@@ -18,7 +18,9 @@
 ## Recurrence series
 
 **States:** created, partially modified, partially deleted, fully deleted  
-**Initial:** created  
+**Initial:** created; the create schema requires a recurrence period and end date,
+and rejects an input count. Generation remains count-based until the planned follow-up.
+
 **Transitions:**
 - created -> partially modified on a `single` update or delete
 - created or partially modified -> partially modified on a `future` update
