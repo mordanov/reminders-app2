@@ -228,6 +228,56 @@ describe("demo API", () => {
     expect(created.items[0].ends_at).toBe("2026-10-25T01:30:00.000Z");
   });
 
+  it.each([undefined, null, "2026-08-25T09:00:00Z", "2026-08-25T08:00:00Z", "invalid", "2026-08-25T10:00:00"]) (
+    "rejects a missing or invalid timed end (%s)", async (endsAt) => {
+      const calendar = (await demoApi.calendars())[0];
+      await expect(demoApi.createReminder({
+        calendar_id: calendar.id, kind: "DATETIME", text: "invalid interval", due_date: null,
+        due_at: "2026-08-25T09:00:00Z", ends_at: endsAt,
+        completed: false, tag_ids: [], repeat: false,
+      })).rejects.toMatchObject({ status: 422 });
+      expect(await demoApi.search({ text: "invalid interval" })).toEqual([]);
+    },
+  );
+
+  it("requires paired valid timed updates without changing the saved interval on failure", async () => {
+    const calendar = (await demoApi.calendars())[0];
+    const { items: [item] } = await demoApi.createReminder({
+      calendar_id: calendar.id, kind: "DATETIME", text: "paired interval", due_date: null,
+      due_at: "2026-08-25T09:00:00Z", ends_at: "2026-08-25T10:00:00Z",
+      completed: false, tag_ids: [], repeat: false,
+    });
+    for (const payload of [
+      { due_at: "2026-08-25T11:00:00Z" },
+      { ends_at: "2026-08-25T12:00:00Z" },
+      { due_at: null, ends_at: null },
+      { due_at: "2026-08-25T11:00:00Z", ends_at: "2026-08-25T11:00:00Z" },
+      { due_at: "2026-08-25T11:00:00Z", ends_at: "invalid" },
+    ]) {
+      await expect(demoApi.updateReminder(item, payload)).rejects.toMatchObject({ status: 422 });
+    }
+    expect((await demoApi.search({ text: "paired interval" }))[0]).toEqual(item);
+    const updated = await demoApi.updateReminder(item, {
+      due_at: "2026-08-25T11:00:00Z", ends_at: "2026-08-25T12:30:00Z",
+    });
+    expect(updated).toMatchObject({ due_at: "2026-08-25T11:00:00.000Z", ends_at: "2026-08-25T12:30:00.000Z" });
+  });
+
+  it("rejects an invalid future interval shift without changing any occurrence", async () => {
+    const calendar = (await demoApi.calendars())[0];
+    const { items } = await demoApi.createReminder({
+      calendar_id: calendar.id, kind: "DATETIME", text: "overlap intervals", due_date: null,
+      due_at: "2026-10-24T23:30:00Z", ends_at: "2026-10-25T01:30:00Z",
+      completed: false, tag_ids: [], repeat: true, recurrence_period: "DAILY",
+      recurrence_end_date: "2026-10-26",
+    });
+    await expect(demoApi.updateReminder(items[0], {
+      due_at: "2026-10-24T23:30:00Z", ends_at: "2026-10-25T00:00:00Z",
+    }, "future")).rejects.toMatchObject({ status: 422 });
+    const stored = await demoApi.search({ text: "overlap intervals" });
+    expect(stored).toEqual(items);
+  });
+
   it("generates and shifts both timed interval endpoints for future occurrences", async () => {
     const calendar = (await demoApi.calendars())[0];
     const created = await demoApi.createReminder({

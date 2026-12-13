@@ -461,28 +461,29 @@ async def create_reminders(
         ]
     occurrence_count = len(occurrence_dates)
     end_date = (payload.recurrence_end_date or occurrence_dates[-1]) if recurring else None
-    due_times = (
-        [
-            recurrence_due_at(payload.due_at, recurrence_period, offset, settings.app_timezone)
-            for offset in range(occurrence_count)
-        ]
-        if payload.due_at
-        else []
-    )
+    due_times: list[datetime] = []
     end_times: list[datetime] = []
     if payload.due_at is not None and payload.ends_at is not None:
         start = normalize_due_at(payload.due_at, settings.app_timezone, allow_sunday=payload.repeat)
         end = normalize_due_at(payload.ends_at, settings.app_timezone, allow_sunday=True)
         if end <= start:
             raise HTTPException(422, "ends_at must be after due_at")
+        due_times = [
+            start
+            if offset == 0 and occurrence_date == base_date
+            else recurrence_due_at(start, recurrence_period, offset, settings.app_timezone)
+            for offset, occurrence_date in enumerate(occurrence_dates)
+        ]
         end_times = [
-            recurrence_due_at(
+            end
+            if offset == 0 and occurrence_date == base_date
+            else recurrence_due_at(
                 end,
                 RecurrencePeriod.DAILY,
                 (occurrence_date - base_date).days,
                 settings.app_timezone,
             )
-            for occurrence_date in occurrence_dates
+            for offset, occurrence_date in enumerate(occurrence_dates)
         ]
         if any(end <= start for start, end in zip(due_times, end_times, strict=True)):
             raise HTTPException(422, "ends_at must be after due_at for every occurrence")

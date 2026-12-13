@@ -59,6 +59,15 @@ function calendarDayNumber(value: string): number {
   return Date.UTC(year, month - 1, day) / 86_400_000;
 }
 
+function validateInterval(start: string | null | undefined, end: string | null | undefined): void {
+  const offset = /(?:Z|[+-]\d{2}:?\d{2})$/i;
+  if (!start || !end || !offset.test(start) || !offset.test(end) ||
+      !Number.isFinite(Date.parse(start)) || !Number.isFinite(Date.parse(end)) ||
+      Date.parse(end) <= Date.parse(start)) {
+    throw new ApiError(422, "DATETIME reminders require an end after the start with explicit offsets");
+  }
+}
+
 function initialState(): DemoState {
   const now = new Date();
   const weekday = now.getDay();
@@ -346,6 +355,11 @@ export const demoApi = {
   },
   async createReminder(payload: ReminderCreatePayload): Promise<{ items: Reminder[]; warnings: string[] }> {
     const warnings: string[] = [];
+    if (payload.kind === "DATETIME") {
+      validateInterval(payload.due_at, payload.ends_at);
+    } else if (payload.ends_at != null) {
+      throw new ApiError(422, "DAY reminders forbid ends_at");
+    }
     const startDate = payload.kind === "DAY"
       ? payload.due_date
       : payload.due_at ? localDateTimeValue(payload.due_at).slice(0, 10) : null;
@@ -395,6 +409,9 @@ export const demoApi = {
         created_at: new Date().toISOString(),
       } satisfies Reminder;
     });
+    items.forEach((item) => {
+      if (item.kind === "DATETIME") validateInterval(item.due_at, item.ends_at);
+    });
     state.reminders.push(...items);
     save();
     return clone({ items, warnings });
@@ -406,6 +423,13 @@ export const demoApi = {
     scope: ReminderSeriesScope = "single",
   ): Promise<Reminder> {
     const index = state.reminders.findIndex((item) => item.id === reminder.id);
+    const hasStart = Object.hasOwn(payload, "due_at");
+    const hasEnd = Object.hasOwn(payload, "ends_at");
+    if (hasStart !== hasEnd) throw new ApiError(422, "due_at and ends_at must be provided together");
+    if (hasStart) {
+      if (reminder.kind !== "DATETIME") throw new ApiError(422, "DAY reminders forbid timed intervals");
+      validateInterval(payload.due_at, payload.ends_at);
+    }
     const dateDelta = payload.due_date && reminder.due_date
       ? calendarDayNumber(payload.due_date) - calendarDayNumber(reminder.due_date)
       : 0;
@@ -421,13 +445,10 @@ export const demoApi = {
           (item.recurrence_index ?? 0) >= (reminder.recurrence_index ?? 0)
         )
       : [state.reminders[index]];
-    targets.forEach((item) => {
+    const updates = targets.map((item) => {
       const next = { ...payload };
       if (dateDelta && item.due_date) {
         next.due_date = toDateKey(addDays(parseDate(item.due_date), dateDelta));
-      }
-      if (timeDelta && item.due_at) {
-        next.due_at = new Date(new Date(item.due_at).getTime() + timeDelta).toISOString();
       }
       if (payload.ends_at && item.ends_at) {
         next.ends_at = new Date(new Date(item.ends_at).getTime() + endDelta).toISOString();
@@ -435,8 +456,10 @@ export const demoApi = {
       if (payload.due_at && item.due_at) {
         next.due_at = new Date(new Date(item.due_at).getTime() + timeDelta).toISOString();
       }
-      Object.assign(item, next, { version: item.version + 1 });
+      if (hasStart) validateInterval(next.due_at, next.ends_at);
+      return { item, next };
     });
+    updates.forEach(({ item, next }) => Object.assign(item, next, { version: item.version + 1 }));
     save();
     return clone(state.reminders[index]);
   },

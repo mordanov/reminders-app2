@@ -10,7 +10,7 @@
 - active -> completed on `PATCH /api/reminders/{id}` with `completed=true`, guarded by calendar access and a matching version
 - completed -> active on `PATCH /api/reminders/{id}` with `completed=false`, guarded by calendar access and a matching version
 - active or completed -> soft-deleted on `DELETE /api/reminders/{id}`, guarded by calendar access and a matching version
-- active or completed -> active or completed on edit, guarded by calendar access and version. Timed edits provide both start and end, with end later than start for every affected occurrence; `scope=future` includes the selected and later series occurrences.
+- active or completed -> active or completed on edit, guarded by calendar access and version. Timed edits provide both start and end, with end later than start for every affected occurrence; `scope=future` includes the selected and later series occurrences. The demo validates every target before applying any interval change.
 - soft-deleted -> purged on retention scheduler execution after the configured retention period
 
 **Source:** `backend/app/api.py:500`, `backend/app/api.py:615`, `backend/app/models.py:136`.

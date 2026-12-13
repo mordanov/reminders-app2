@@ -351,6 +351,64 @@ async def test_datetime_preserves_explicit_later_offset_in_first_interval(
     )
 
 
+async def test_datetime_recurrence_preserves_first_overlap_instant(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    calendar = await create_calendar(client, alice_headers)
+    response = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DATETIME",
+            "text": "overlap recurrence",
+            "due_at": "2026-10-25T01:30:00Z",
+            "ends_at": "2026-10-25T02:30:00Z",
+            "repeat": True,
+            "recurrence_period": "DAILY",
+            "recurrence_count": 3,
+        },
+    )
+    assert response.status_code == 201, response.text
+    items = response.json()["items"]
+    assert [utc_instant(item["due_at"]) for item in items] == [
+        datetime(2026, 10, 25, 1, 30, tzinfo=UTC),
+        datetime(2026, 10, 26, 1, 30, tzinfo=UTC),
+        datetime(2026, 10, 27, 1, 30, tzinfo=UTC),
+    ]
+    assert [utc_instant(item["ends_at"]) for item in items] == [
+        datetime(2026, 10, 25, 2, 30, tzinfo=UTC),
+        datetime(2026, 10, 26, 2, 30, tzinfo=UTC),
+        datetime(2026, 10, 27, 2, 30, tzinfo=UTC),
+    ]
+
+
+async def test_datetime_later_occurrence_uses_existing_overlap_fold(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    calendar = await create_calendar(client, alice_headers)
+    response = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DATETIME",
+            "text": "later overlap",
+            "due_at": "2026-10-24T00:30:00Z",
+            "ends_at": "2026-10-24T02:30:00Z",
+            "repeat": True,
+            "recurrence_period": "DAILY",
+            "recurrence_count": 3,
+        },
+    )
+    assert response.status_code == 201, response.text
+    assert [utc_instant(item["due_at"]) for item in response.json()["items"]] == [
+        datetime(2026, 10, 24, 0, 30, tzinfo=UTC),
+        datetime(2026, 10, 25, 0, 30, tzinfo=UTC),
+        datetime(2026, 10, 26, 1, 30, tzinfo=UTC),
+    ]
+
+
 async def test_datetime_update_repairs_previously_missing_end(
     client: AsyncClient, alice_headers: dict[str, str], session_factory
 ) -> None:

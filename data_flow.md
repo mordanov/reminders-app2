@@ -10,8 +10,9 @@ and paired timed edits, normalizes them to UTC, and rejects non-positive interva
 recurrence preserves the start-to-end local calendar-day offset and end wall-clock time;
 DST gaps and invalid generated intervals are rejected before insertion. Future edits shift
 both endpoints by their respective selected-occurrence UTC deltas and reject any invalid
-result. The demo mirrors end generation and shifting, and fills missing ends in stored demo
-data. The existing dialog does not yet collect an end time; that follows in Task 5.
+result. The demo enforces the same timed endpoint pairing and ordering, validates all future
+targets before mutation, and fills missing ends in stored demo data. The existing dialog
+does not yet collect an end time and cannot submit timed reminders until Task 5.
 
 ## Recurring reminder creation
 
@@ -24,7 +25,7 @@ demo derives occurrences through the inclusive end date and enforces the 1,000-r
 **Sink:** PostgreSQL `reminders` and `reminder_tags` rows plus the HTTP creation result and SSE event.  
 **Transformations:**
 1. The dialog validates reminder dates, a period, and an end date on or after the start; Sunday dates are accepted for both repeating and non-repeating reminders. The API validates calendar access, tags, due shape, and recurrence bounds (including legacy 2–100 counts).
-2. Generate 1–1000 recurrence dates or local wall-clock times; daily includes Sundays, weekly advances by seven days, weekdays skip weekends including the first occurrence, and monthly dates clamp to the last day. Timed recurrences preserve wall-clock time, resolve fall-back ambiguity to the earlier offset, and reject DST gaps.
+2. Generate 1–1000 recurrence dates or local wall-clock times; daily includes Sundays, weekly advances by seven days, weekdays skip weekends including the first occurrence, and monthly dates clamp to the last day. Timed recurrences preserve the supplied UTC instants for an unadjusted first occurrence; subsequent occurrences use the recurrence helper's wall-clock and overlap rules and reject DST gaps.
 3. Assign one series UUID, recurrence index, derived count, end date, and period to every generated reminder. Legacy count series use the last occurrence date as their end date.
 4. Insert all rows and tags in one transaction and return the created occurrences.
 5. A save-without-closing retains the first returned reminder and its version for later updates; successful dialog saves invalidate week, month, and search caches.
