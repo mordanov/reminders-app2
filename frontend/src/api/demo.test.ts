@@ -58,8 +58,6 @@ describe("demo API", () => {
       completed: false,
       tag_ids: [],
       repeat: false,
-      recurrence_period: null,
-      recurrence_count: null,
     });
     expect(duplicate.warnings).toHaveLength(1);
 
@@ -72,8 +70,6 @@ describe("demo API", () => {
       completed: true,
       tag_ids: [],
       repeat: false,
-      recurrence_period: null,
-      recurrence_count: null,
     });
     expect(timed.items[0].day_order).toBeNull();
 

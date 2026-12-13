@@ -10,7 +10,7 @@ import type {
   Notebook,
   Preferences,
   Reminder,
-  ReminderDraft,
+  ReminderCreatePayload,
   ReminderSeriesScope,
   RecurrencePeriod,
   SearchFilters,
@@ -354,7 +354,7 @@ export const demoApi = {
       (!filters.tag || item.tag_ids.some((id) => tagIds.includes(id))),
     ));
   },
-  async createReminder(payload: ReminderDraft): Promise<{ items: Reminder[]; warnings: string[] }> {
+  async createReminder(payload: ReminderCreatePayload): Promise<{ items: Reminder[]; warnings: string[] }> {
     const warnings: string[] = [];
     const count = payload.repeat ? payload.recurrence_count ?? 2 : 1;
     const seriesId = payload.repeat ? uid("series") : null;

@@ -10,7 +10,7 @@ import type {
   Notebook,
   Preferences,
   Reminder,
-  ReminderDraft,
+  ReminderCreatePayload,
   ReminderSeriesScope,
   Share,
   SearchFilters,
@@ -64,7 +64,7 @@ export interface ApiClient {
   createTag(calendarId: string, name: string): Promise<Tag>;
   week(start: string, calendarIds: string[]): Promise<Week>;
   search(filters: SearchFilters): Promise<Reminder[]>;
-  createReminder(payload: ReminderDraft): Promise<{ items: Reminder[]; warnings: string[] }>;
+  createReminder(payload: ReminderCreatePayload): Promise<{ items: Reminder[]; warnings: string[] }>;
   updateReminder(
     reminder: Reminder,
     payload: Partial<Reminder>,
@@ -142,7 +142,7 @@ export const httpApi: ApiClient = {
     if (filters.calendarId) search.set("calendar_id", filters.calendarId);
     return request(`/search?${search}`);
   },
-  createReminder: (payload: ReminderDraft): Promise<{ items: Reminder[]; warnings: string[] }> =>
+  createReminder: (payload: ReminderCreatePayload): Promise<{ items: Reminder[]; warnings: string[] }> =>
     request("/reminders", { method: "POST", ...body(payload) }),
   updateReminder: (reminder, payload, scope = "single"): Promise<Reminder> =>
     request(`/reminders/${reminder.id}${scope === "future" ? "?scope=future" : ""}`, {

@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { httpApi, request } from "./client";
-import type { Calendar, Category, FloatingTask, Notebook, Reminder, ReminderDraft } from "../types";
+import type { Calendar, Category, FloatingTask, Notebook, RecurrencePeriod, Reminder, ReminderCreatePayload, ReminderDraft } from "../types";
 
 const calendar: Calendar = {
   id: "calendar-1",
@@ -51,7 +51,7 @@ const floating: FloatingTask = {
   position: 0,
   version: 5,
 };
-const draft: ReminderDraft = {
+const draft: ReminderCreatePayload = {
   calendar_id: calendar.id,
   kind: "DAY",
   text: "Task",
@@ -60,11 +60,18 @@ const draft: ReminderDraft = {
   completed: false,
   tag_ids: [],
   repeat: false,
-  recurrence_period: null,
-  recurrence_count: null,
 };
 
 describe("HTTP API contract", () => {
+  it("requires recurrence fields only for repeating creation payloads", () => {
+    type Base = Omit<ReminderDraft, "repeat" | "recurrence_period" | "recurrence_count">;
+    type Payload = Base & (
+      | { repeat: false; recurrence_period?: never; recurrence_count?: never }
+      | { repeat: true; recurrence_period: RecurrencePeriod; recurrence_count: number }
+    );
+    expectTypeOf<Parameters<typeof httpApi.createReminder>[0]>().toEqualTypeOf<Payload>();
+  });
+
   const fetchMock = vi.fn();
 
   beforeEach(() => {

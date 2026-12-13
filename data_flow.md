@@ -12,7 +12,7 @@
 3. Assign one series UUID, recurrence index, recurrence count, and period to every generated reminder.
 4. Insert all rows and tags in one transaction and return the created occurrences.
 
-**Shape at each step:** frontend `ReminderDraft`; API `ReminderCreate` (recurrence period and count are included only when repeat is enabled); backend `Reminder` rows plus tag IDs; `ReminderCreateResult`.
+**Shape at each step:** frontend `ReminderDraft` and `ReminderCreatePayload`; API `ReminderCreate` (recurrence period and count are included only when repeat is enabled); backend `Reminder` rows plus tag IDs; `ReminderCreateResult`.
 **Source:** `frontend/src/components/ReminderDialog.tsx:79`, `backend/app/api.py:414`.
 
 ## Edit or delete one reminder / future occurrences

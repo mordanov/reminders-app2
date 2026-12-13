@@ -76,20 +76,27 @@ export function ReminderDialog({
   );
 
   const createMutation = useMutation({
-    mutationFn: (value: ReminderDraft) => api.createReminder({
-      calendar_id: value.calendar_id,
-      kind: value.kind,
-      text: value.text,
-      due_at: value.kind === "DATETIME" && value.due_at ? zonedDateTimeToIso(value.due_at) : null,
-      due_date: value.kind === "DAY" ? value.due_date : null,
-      completed: value.completed,
-      tag_ids: value.tag_ids,
-      repeat: value.repeat,
-      ...(value.repeat ? {
+    mutationFn: (value: ReminderDraft) => {
+      const payload = {
+        calendar_id: value.calendar_id,
+        kind: value.kind,
+        text: value.text,
+        due_at: value.kind === "DATETIME" && value.due_at ? zonedDateTimeToIso(value.due_at) : null,
+        due_date: value.kind === "DAY" ? value.due_date : null,
+        completed: value.completed,
+        tag_ids: value.tag_ids,
+      };
+      if (!value.repeat) return api.createReminder({ ...payload, repeat: false });
+      if (value.recurrence_period === null || value.recurrence_count === null) {
+        throw new Error("Recurrence period and count are required");
+      }
+      return api.createReminder({
+        ...payload,
+        repeat: true,
         recurrence_period: value.recurrence_period,
         recurrence_count: value.recurrence_count,
-      } : {}),
-    }),
+      });
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["week"] });
       onOpenChange(false);

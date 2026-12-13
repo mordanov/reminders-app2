@@ -95,6 +95,7 @@ describe("reminder dialog", () => {
     await user.click(screen.getByRole("button", { name: "Создать" }));
     await waitFor(() => expect(api.createReminder).toHaveBeenCalled());
     const payload = vi.mocked(api.createReminder).mock.calls[0][0];
+    expect(payload.repeat).toBe(false);
     expect(payload).not.toHaveProperty("recurrence_period");
     expect(payload).not.toHaveProperty("recurrence_count");
   });

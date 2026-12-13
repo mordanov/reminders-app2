@@ -87,9 +87,14 @@ export interface ReminderDraft {
   completed: boolean;
   tag_ids: string[];
   repeat: boolean;
-  recurrence_period?: RecurrencePeriod | null;
-  recurrence_count?: number | null;
+  recurrence_period: RecurrencePeriod | null;
+  recurrence_count: number | null;
 }
+
+export type ReminderCreatePayload = Omit<ReminderDraft, "repeat" | "recurrence_period" | "recurrence_count"> & (
+  | { repeat: false; recurrence_period?: never; recurrence_count?: never }
+  | { repeat: true; recurrence_period: RecurrencePeriod; recurrence_count: number }
+);
 
 export interface SearchFilters {
   text?: string;
