@@ -9,10 +9,10 @@ Basic Auth credentials to switch users.
 
 ## Weekly planner
 
-The planner shows Monday through Saturday. Sunday reminders cannot be created. Use the
-previous, next, and today controls to move between weeks, or open the date picker to
-jump to a week. The selected week is part of the URL, so refreshes and bookmarks retain
-it. Past weeks remain editable.
+The weekly planner shows Monday through Saturday. Repeating series can include Sunday
+occurrences, which are outside this weekly view. Use the previous, next, and today
+controls to move between weeks, or open the date picker to jump to a week. The selected
+week is part of the URL, so refreshes and bookmarks retain it. Past weeks remain editable.
 
 Select one or more calendar buttons on the left. Each reminder uses its calendar's text
 color. Hover or open a reminder to see its calendar name. Deselecting every calendar
@@ -34,11 +34,15 @@ Activate a day card's add control to open the reminder dialog.
 - Enter up to 2,000 characters.
 - Add up to 10 tags. Tags are shared within the selected calendar and autocomplete as
   you type.
-- Turn on **Repeat** to create 2 through 100 occurrences, including the original.
-  Supported periods are every day, working days, every two weeks, and every month.
-  Daily and monthly dates that would fall on Sunday move to Monday because the planner
-  intentionally shows Monday through Saturday. Working days repeat Monday through
-  Friday.
+- With the end-date dialog rollout, turn on **Repeat**, choose a period, and select an
+  inclusive end date. Supported periods are daily, weekdays, weekly, every two weeks,
+  and monthly. A series can contain up to 1,000 occurrences. Daily repeats include
+  Sundays; weekdays repeat Monday through Friday. Monthly repeats use the same day of
+  the month where possible, or the month's last day otherwise. The end date must
+  include at least the first occurrence.
+
+The current dialog still uses an occurrence count while the end-date interface is being
+rolled out; the API already supports end dates.
 
 The application warns about an exact duplicate but allows you to confirm it. Open any
 reminder to read long text or edit, complete, move, or delete it. Moving a reminder to

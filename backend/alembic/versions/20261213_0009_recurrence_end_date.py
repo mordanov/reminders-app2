@@ -69,6 +69,6 @@ def downgrade() -> None:
     with op.batch_alter_table("reminders") as batch_op:
         batch_op.drop_constraint(op.f(CONSTRAINT), type_="check")
         batch_op.create_check_constraint(
-            op.f(f"ck_reminders_{CONSTRAINT}"), recurrence_shape(2, 100)
+            op.f(f"ck_reminders_{CONSTRAINT}"), recurrence_shape(1, 1000)
         )
         batch_op.drop_column("recurrence_end_date")

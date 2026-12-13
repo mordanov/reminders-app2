@@ -130,7 +130,13 @@ def test_recurrence_migration_backfills_local_dates_and_changes_constraint(
         conn.execute(
             sa.text("UPDATE reminders SET recurrence_count = 1000 WHERE series_id = 'timed'")
         )
-        conn.execute(sa.text("UPDATE reminders SET recurrence_count = 2 WHERE series_id = 'timed'"))
+        conn.execute(sa.text("UPDATE reminders SET recurrence_count = 101 WHERE series_id = 'day'"))
+        conn.execute(
+            sa.text(
+                "INSERT INTO reminders (id, series_id, recurrence_period, recurrence_index, "
+                "recurrence_count, due_date) VALUES (6, 'single', 'WEEKLY', 0, 1, '2026-09-07')"
+            )
+        )
         with Operations.context(
             MigrationContext.configure(conn, opts={"target_metadata": Base.metadata})
         ):
@@ -138,4 +144,21 @@ def test_recurrence_migration_backfills_local_dates_and_changes_constraint(
         assert "recurrence_end_date" not in {
             col["name"] for col in sa.inspect(conn).get_columns("reminders")
         }
+        preserved = conn.execute(
+            sa.text("SELECT id, recurrence_count FROM reminders ORDER BY id")
+        ).all()
+        assert [tuple(row) for row in preserved] == [
+            (1, 1000),
+            (2, 1000),
+            (3, None),
+            (4, 101),
+            (5, 101),
+            (6, 1),
+        ]
+        for invalid_count in (0, 1001):
+            with pytest.raises(sa.exc.IntegrityError), conn.begin_nested():
+                conn.execute(
+                    sa.text("UPDATE reminders SET recurrence_count = :count WHERE id = 6"),
+                    {"count": invalid_count},
+                )
     engine.dispose()

@@ -19,7 +19,9 @@ series; the demo remains count-based until the frontend follow-up.
 5. A save-without-closing retains the first returned reminder and its version for later updates; successful dialog saves invalidate week, month, and search caches.
 
 Migration 0009 backfills the end date from the latest active occurrence, or the latest
-deleted occurrence if none remain active; timed occurrences use `APP_TIMEZONE`.
+deleted occurrence if none remain active; timed occurrences use `APP_TIMEZONE`. Its
+downgrade removes end-date metadata while retaining the 1–1000 count constraint so
+existing series remain representable.
 
 **Shape at each step:** frontend `ReminderDraft` and `ReminderCreatePayload`; API `ReminderCreate` (period and count or end date only when repeat is enabled); backend `Reminder` rows plus tag IDs; `ReminderCreateResult`.
 **Source:** `frontend/src/components/ReminderDialog.tsx:79`, `backend/app/api.py:414`.
