@@ -250,6 +250,143 @@ async def test_datetime_future_series_shifts_intervals_without_changing_earlier_
         assert actual_end - actual_start == timedelta(days=15, hours=1)
 
 
+async def test_datetime_recurrence_rejects_end_in_dst_gap_atomically(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    calendar = await create_calendar(client, alice_headers)
+    response = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DATETIME",
+            "text": "end gap",
+            "due_at": "2026-03-28T01:30:00+01:00",
+            "ends_at": "2026-03-28T02:30:00+01:00",
+            "repeat": True,
+            "recurrence_period": "DAILY",
+            "recurrence_count": 3,
+        },
+    )
+    assert response.status_code == 422, response.text
+    assert "daylight-saving time gap" in response.json()["detail"]
+    assert (await client.get("/api/search?text=end%20gap", headers=alice_headers)).json() == []
+
+
+@pytest.mark.parametrize("field", ["due_at", "ends_at"])
+async def test_datetime_rejects_naive_interval_endpoints(
+    client: AsyncClient, alice_headers: dict[str, str], field: str
+) -> None:
+    calendar = await create_calendar(client, alice_headers)
+    payload = {
+        "calendar_id": calendar["id"],
+        "kind": "DATETIME",
+        "text": "naive",
+        "due_at": "2026-08-25T09:00:00Z",
+        "ends_at": "2026-08-25T10:00:00Z",
+    }
+    payload[field] = payload[field].removesuffix("Z")
+    response = await client.post("/api/reminders", headers=alice_headers, json=payload)
+    assert response.status_code == 422, response.text
+
+
+async def test_day_reminder_forbids_end(client: AsyncClient, alice_headers: dict[str, str]) -> None:
+    calendar = await create_calendar(client, alice_headers)
+    response = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DAY",
+            "text": "day",
+            "due_date": "2026-08-25",
+            "ends_at": "2026-08-25T10:00:00Z",
+        },
+    )
+    assert response.status_code == 422, response.text
+
+
+async def test_datetime_recurrence_preserves_interval_day_offset_on_short_month(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    calendar = await create_calendar(client, alice_headers)
+    response = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DATETIME",
+            "text": "long monthly",
+            "due_at": "2026-01-30T09:00:00+01:00",
+            "ends_at": "2026-02-02T10:00:00+01:00",
+            "repeat": True,
+            "recurrence_period": "MONTHLY",
+            "recurrence_count": 2,
+        },
+    )
+    assert response.status_code == 201, response.text
+    second = response.json()["items"][1]
+    assert utc_instant(second["due_at"]) == datetime(2026, 2, 28, 8, tzinfo=UTC)
+    assert utc_instant(second["ends_at"]) == datetime(2026, 3, 3, 9, tzinfo=UTC)
+
+
+async def test_datetime_preserves_explicit_later_offset_in_first_interval(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    calendar = await create_calendar(client, alice_headers)
+    response = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DATETIME",
+            "text": "overlap end",
+            "due_at": "2026-10-24T21:00:00Z",
+            "ends_at": "2026-10-25T01:30:00Z",
+        },
+    )
+    assert response.status_code == 201, response.text
+    assert utc_instant(response.json()["items"][0]["ends_at"]) == datetime(
+        2026, 10, 25, 1, 30, tzinfo=UTC
+    )
+
+
+async def test_datetime_update_repairs_previously_missing_end(
+    client: AsyncClient, alice_headers: dict[str, str], session_factory
+) -> None:
+    from sqlalchemy import update
+
+    from app.models import Reminder
+
+    calendar = await create_calendar(client, alice_headers)
+    created = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DATETIME",
+            "text": "legacy timed",
+            "due_at": "2026-08-25T09:00:00Z",
+            "ends_at": "2026-08-25T10:00:00Z",
+        },
+    )
+    item = created.json()["items"][0]
+    async with session_factory() as session:
+        await session.execute(update(Reminder).values(ends_at=None))
+        await session.commit()
+    response = await client.patch(
+        f"/api/reminders/{item['id']}",
+        headers=alice_headers,
+        json={
+            "version": item["version"],
+            "due_at": "2026-08-25T11:00:00Z",
+            "ends_at": "2026-08-25T12:30:00Z",
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert utc_instant(response.json()["ends_at"]) == datetime(2026, 8, 25, 12, 30, tzinfo=UTC)
+
+
 async def test_auth_calendar_preferences_and_sharing(
     client: AsyncClient, alice_headers: dict[str, str], bob_headers: dict[str, str]
 ) -> None:
@@ -535,6 +672,7 @@ async def test_recurrence_timed_end_date_preserves_wall_clock_across_dst(
             "kind": "DATETIME",
             "text": "timed recurrence",
             "due_at": "2026-03-21T09:00:00+01:00",
+            "ends_at": "2026-03-21T10:00:00+01:00",
             "repeat": True,
             "recurrence_period": "WEEKLY",
             "recurrence_end_date": "2026-04-04",
@@ -828,6 +966,7 @@ async def test_datetime_move_delete_and_floating_reorder(
             "kind": "DATETIME",
             "text": "appointment",
             "due_at": "2026-08-29T12:30:00+02:00",
+            "ends_at": "2026-08-29T13:30:00+02:00",
             "tag_ids": [tag.json()["id"]],
         },
     )
@@ -839,6 +978,7 @@ async def test_datetime_move_delete_and_floating_reorder(
             "version": item["version"],
             "calendar_id": target["id"],
             "due_at": "2026-09-05T13:30:00+02:00",
+            "ends_at": "2026-09-05T14:30:00+02:00",
             "text": "moved appointment",
         },
     )
@@ -1008,6 +1148,7 @@ async def test_recurrence_dst_gap_is_atomic(
             "kind": "DATETIME",
             "text": "gap repeat",
             "due_at": "2026-03-27T02:30:00+01:00",
+            "ends_at": "2026-03-27T03:30:00+01:00",
             "repeat": True,
             "recurrence_period": "DAILY",
             "recurrence_end_date": "2026-03-30",
@@ -1031,6 +1172,7 @@ async def test_sunday_recurrence_occurrences_remain_editable(
             "kind": "DATETIME",
             "text": "Sunday repeat",
             "due_at": "2026-08-29T09:00:00+02:00",
+            "ends_at": "2026-08-29T10:00:00+02:00",
             "repeat": True,
             "recurrence_period": "DAILY",
             "recurrence_end_date": "2026-08-31",
@@ -1041,13 +1183,21 @@ async def test_sunday_recurrence_occurrences_remain_editable(
     updated = await client.patch(
         f"/api/reminders/{sunday['id']}",
         headers=alice_headers,
-        json={"version": sunday["version"], "due_at": "2026-08-30T10:00:00+02:00"},
+        json={
+            "version": sunday["version"],
+            "due_at": "2026-08-30T10:00:00+02:00",
+            "ends_at": "2026-08-30T11:00:00+02:00",
+        },
     )
     assert updated.status_code == 200, updated.text
     shifted = await client.patch(
         f"/api/reminders/{first['id']}?scope=future",
         headers=alice_headers,
-        json={"version": first["version"], "due_at": "2026-08-29T11:00:00+02:00"},
+        json={
+            "version": first["version"],
+            "due_at": "2026-08-29T11:00:00+02:00",
+            "ends_at": "2026-08-29T12:00:00+02:00",
+        },
     )
     assert shifted.status_code == 200, shifted.text
 
@@ -1065,7 +1215,11 @@ async def test_weekdays_weekend_start_moves_first_occurrence_to_monday(
         "text": "weekday task",
         "repeat": True,
         "recurrence_period": "WEEKDAYS",
-        **({"due_date": start} if kind == "DAY" else {"due_at": f"{start}T09:00:00+02:00"}),
+        **(
+            {"due_date": start}
+            if kind == "DAY"
+            else {"due_at": f"{start}T09:00:00+02:00", "ends_at": f"{start}T10:00:00+02:00"}
+        ),
         **({"recurrence_end_date": "2026-09-01"} if bound == "end" else {"recurrence_count": 2}),
     }
     response = await client.post("/api/reminders", headers=alice_headers, json=payload)
@@ -1102,7 +1256,7 @@ async def test_recurrence_end_must_include_first_weekday(
             **(
                 {"due_date": "2026-08-29"}
                 if kind == "DAY"
-                else {"due_at": "2026-08-29T09:00:00+02:00"}
+                else {"due_at": "2026-08-29T09:00:00+02:00", "ends_at": "2026-08-29T10:00:00+02:00"}
             ),
             "repeat": True,
             "recurrence_period": "WEEKDAYS",

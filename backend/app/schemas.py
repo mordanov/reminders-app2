@@ -76,12 +76,14 @@ class ReminderCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_due_shape(self) -> ReminderCreate:
-        if self.kind == ReminderKind.DAY and (self.due_date is None or self.due_at is not None):
-            raise ValueError("DAY reminders require due_date and forbid due_at")
-        if self.kind == ReminderKind.DATETIME and (
-            self.due_at is None or self.due_date is not None
+        if self.kind == ReminderKind.DAY and (
+            self.due_date is None or self.due_at is not None or self.ends_at is not None
         ):
-            raise ValueError("DATETIME reminders require due_at and forbid due_date")
+            raise ValueError("DAY reminders require due_date and forbid due_at and ends_at")
+        if self.kind == ReminderKind.DATETIME and (
+            self.due_at is None or self.ends_at is None or self.due_date is not None
+        ):
+            raise ValueError("DATETIME reminders require due_at and ends_at and forbid due_date")
         if self.repeat and (
             self.recurrence_period is None
             or (self.recurrence_end_date is None) == (self.recurrence_count is None)
@@ -107,6 +109,15 @@ class ReminderUpdate(BaseModel):
     ends_at: datetime | None = None
     completed: bool | None = None
     tag_ids: list[uuid.UUID] | None = Field(default=None, max_length=10)
+
+    @model_validator(mode="after")
+    def validate_interval_pair(self) -> ReminderUpdate:
+        fields = self.model_fields_set
+        if ("due_at" in fields) != ("ends_at" in fields):
+            raise ValueError("due_at and ends_at must be provided together")
+        if "due_at" in fields and (self.due_at is None or self.ends_at is None):
+            raise ValueError("due_at and ends_at cannot be null")
+        return self
 
 
 class ReminderOut(APIModel):

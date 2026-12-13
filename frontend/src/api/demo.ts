@@ -117,7 +117,7 @@ function initialState(): DemoState {
       text: "Еженедельная встреча команды",
       due_date: null,
       due_at: timed(1, 11),
-      ends_at: null,
+      ends_at: timed(1, 12),
       day_order: null,
       completed: false,
       recurrence_end_date: null,
@@ -147,7 +147,7 @@ function initialState(): DemoState {
       text: "Забрать заказ",
       due_date: null,
       due_at: timed(5, 13),
-      ends_at: null,
+      ends_at: timed(5, 14),
       day_order: null,
       completed: false,
       recurrence_end_date: null,
@@ -217,7 +217,12 @@ const storageKey = "reminders2-demo-state-v2";
 function load(): DemoState {
   try {
     const stored = localStorage.getItem(storageKey);
-    return stored ? (JSON.parse(stored) as DemoState) : initialState();
+    if (!stored) return initialState();
+    const loaded = JSON.parse(stored) as DemoState;
+    loaded.reminders = loaded.reminders.map((item) => item.kind === "DATETIME" && item.due_at && !item.ends_at
+      ? { ...item, ends_at: new Date(new Date(item.due_at).getTime() + 3_600_000).toISOString() }
+      : item);
+    return loaded;
   } catch {
     return initialState();
   }
@@ -354,10 +359,14 @@ export const demoApi = {
     const wallClock = payload.kind === "DATETIME" && payload.due_at
       ? localDateTimeValue(payload.due_at).slice(11)
       : null;
+    const endWall = payload.ends_at ? localDateTimeValue(payload.ends_at) : null;
+    const endDayOffset = endWall ? calendarDayNumber(endWall.slice(0, 10)) - calendarDayNumber(startDate) : 0;
     const items = occurrenceDates.map((occurrenceDate, offset) => {
       const dueDate = payload.kind === "DAY" ? occurrenceDate : null;
       const dueAt = wallClock
-        ? zonedDateTimeToIso(`${occurrenceDate}T${wallClock}`, APP_TIME_ZONE, "earlier")
+        ? occurrenceDate === startDate && payload.due_at
+          ? new Date(payload.due_at).toISOString()
+          : zonedDateTimeToIso(`${occurrenceDate}T${wallClock}`, APP_TIME_ZONE, "earlier")
         : null;
       if (state.reminders.some((item) => item.calendar_id === payload.calendar_id && item.text === payload.text && item.due_date === dueDate && item.due_at === dueAt)) {
         warnings.push(`duplicate allowed for occurrence ${offset + 1}`);
@@ -369,7 +378,11 @@ export const demoApi = {
         text: payload.text,
         due_date: dueDate,
         due_at: dueAt,
-        ends_at: null,
+        ends_at: endWall
+          ? occurrenceDate === startDate && payload.ends_at
+            ? new Date(payload.ends_at).toISOString()
+            : zonedDateTimeToIso(`${toDateKey(addDays(parseDate(occurrenceDate), endDayOffset))}T${endWall.slice(11)}`, APP_TIME_ZONE, "earlier")
+          : null,
         day_order: payload.kind === "DAY" ? state.reminders.filter((item) => item.due_date === dueDate).length : null,
         completed: payload.completed,
         series_id: seriesId,
@@ -399,6 +412,9 @@ export const demoApi = {
     const timeDelta = payload.due_at && reminder.due_at
       ? new Date(payload.due_at).getTime() - new Date(reminder.due_at).getTime()
       : 0;
+    const endDelta = payload.ends_at && reminder.ends_at
+      ? new Date(payload.ends_at).getTime() - new Date(reminder.ends_at).getTime()
+      : 0;
     const targets = scope === "future" && reminder.series_id
       ? state.reminders.filter((item) =>
           item.series_id === reminder.series_id &&
@@ -411,6 +427,12 @@ export const demoApi = {
         next.due_date = toDateKey(addDays(parseDate(item.due_date), dateDelta));
       }
       if (timeDelta && item.due_at) {
+        next.due_at = new Date(new Date(item.due_at).getTime() + timeDelta).toISOString();
+      }
+      if (payload.ends_at && item.ends_at) {
+        next.ends_at = new Date(new Date(item.ends_at).getTime() + endDelta).toISOString();
+      }
+      if (payload.due_at && item.due_at) {
         next.due_at = new Date(new Date(item.due_at).getTime() + timeDelta).toISOString();
       }
       Object.assign(item, next, { version: item.version + 1 });

@@ -67,6 +67,7 @@ describe("demo API", () => {
       text: "Timed coverage",
       due_date: null,
       due_at: "2026-08-25T09:00:00Z",
+      ends_at: "2026-08-25T10:00:00Z",
       completed: true,
       tag_ids: [],
       repeat: false,
@@ -176,6 +177,7 @@ describe("demo API", () => {
       text: "Weekly timed series",
       due_date: null,
       due_at: "2026-03-28T08:00:00Z",
+      ends_at: "2026-03-28T09:00:00Z",
       completed: false,
       tag_ids: [],
       repeat: true,
@@ -198,6 +200,7 @@ describe("demo API", () => {
       text: "Fall-back recurrence",
       due_date: null,
       due_at: "2026-10-24T00:30:00Z",
+      ends_at: "2026-10-24T02:30:00Z",
       completed: false,
       tag_ids: [],
       repeat: true,
@@ -209,6 +212,42 @@ describe("demo API", () => {
       "2026-10-24T00:30:00.000Z",
       "2026-10-25T00:30:00.000Z",
       "2026-10-26T01:30:00.000Z",
+    ]);
+  });
+
+  it("provides ends for seeded timed reminders and preserves an explicit overlap offset", async () => {
+    const seeded = (await demoApi.search({})).filter((item) => item.kind === "DATETIME");
+    expect(seeded.length).toBeGreaterThan(0);
+    expect(seeded.every((item) => item.ends_at && Date.parse(item.ends_at) > Date.parse(item.due_at!))).toBe(true);
+    const calendar = (await demoApi.calendars())[0];
+    const created = await demoApi.createReminder({
+      calendar_id: calendar.id, kind: "DATETIME", text: "overlap end", due_date: null,
+      due_at: "2026-10-24T21:00:00Z", ends_at: "2026-10-25T01:30:00Z",
+      completed: false, tag_ids: [], repeat: false,
+    });
+    expect(created.items[0].ends_at).toBe("2026-10-25T01:30:00.000Z");
+  });
+
+  it("generates and shifts both timed interval endpoints for future occurrences", async () => {
+    const calendar = (await demoApi.calendars())[0];
+    const created = await demoApi.createReminder({
+      calendar_id: calendar.id, kind: "DATETIME", text: "interval series", due_date: null,
+      due_at: "2026-03-21T08:00:00Z", ends_at: "2026-03-21T09:00:00Z",
+      completed: false, tag_ids: [], repeat: true, recurrence_period: "WEEKLY",
+      recurrence_end_date: "2026-04-04",
+    });
+    expect(created.items.map((item) => item.ends_at)).toEqual([
+      "2026-03-21T09:00:00.000Z", "2026-03-28T09:00:00.000Z", "2026-04-04T08:00:00.000Z",
+    ]);
+    await demoApi.updateReminder(created.items[1], {
+      due_at: "2026-03-28T09:00:00Z", ends_at: "2026-03-28T10:30:00Z",
+    }, "future");
+    const items = (await demoApi.search({ text: "interval series" }))
+      .sort((a, b) => (a.recurrence_index ?? 0) - (b.recurrence_index ?? 0));
+    expect(items.map((item) => [item.due_at, item.ends_at])).toEqual([
+      ["2026-03-21T08:00:00.000Z", "2026-03-21T09:00:00.000Z"],
+      ["2026-03-28T09:00:00.000Z", "2026-03-28T10:30:00.000Z"],
+      ["2026-04-04T08:00:00.000Z", "2026-04-04T09:30:00.000Z"],
     ]);
   });
 

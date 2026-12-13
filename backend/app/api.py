@@ -107,7 +107,17 @@ async def publish(request: Request, event_type: str, entity_id: uuid.UUID | str)
 async def reminder_outputs(session: AsyncSession, reminders: list[Reminder]) -> list[ReminderOut]:
     tags = await reminder_tag_ids(session, [item.id for item in reminders])
     return [
-        ReminderOut.model_validate(item).model_copy(update={"tag_ids": tags[item.id]})
+        ReminderOut.model_validate(item).model_copy(
+            update={
+                "tag_ids": tags[item.id],
+                "due_at": item.due_at.replace(tzinfo=UTC)
+                if item.due_at and item.due_at.tzinfo is None
+                else item.due_at,
+                "ends_at": item.ends_at.replace(tzinfo=UTC)
+                if item.ends_at and item.ends_at.tzinfo is None
+                else item.ends_at,
+            }
+        )
         for item in reminders
     ]
 
@@ -459,6 +469,23 @@ async def create_reminders(
         if payload.due_at
         else []
     )
+    end_times: list[datetime] = []
+    if payload.due_at is not None and payload.ends_at is not None:
+        start = normalize_due_at(payload.due_at, settings.app_timezone, allow_sunday=payload.repeat)
+        end = normalize_due_at(payload.ends_at, settings.app_timezone, allow_sunday=True)
+        if end <= start:
+            raise HTTPException(422, "ends_at must be after due_at")
+        end_times = [
+            recurrence_due_at(
+                end,
+                RecurrencePeriod.DAILY,
+                (occurrence_date - base_date).days,
+                settings.app_timezone,
+            )
+            for occurrence_date in occurrence_dates
+        ]
+        if any(end <= start for start, end in zip(due_times, end_times, strict=True)):
+            raise HTTPException(422, "ends_at must be after due_at for every occurrence")
     series_id = uuid.uuid4() if recurring else None
     for offset, occurrence_date in enumerate(occurrence_dates):
         due_date = occurrence_date if payload.due_date else None
@@ -491,7 +518,7 @@ async def create_reminders(
             text=payload.text,
             due_date=due_date,
             due_at=due_at,
-            ends_at=payload.ends_at,
+            ends_at=end_times[offset] if end_times else None,
             day_order=day_order,
             completed=payload.completed,
             series_id=series_id,
@@ -549,6 +576,7 @@ async def update_reminder(
         )
     original_due_date = reminder.due_date
     original_due_at = reminder.due_at
+    original_ends_at = reminder.ends_at
     target_calendar_id = payload.calendar_id or reminder.calendar_id
     calendar_changed = target_calendar_id != reminder.calendar_id
     if calendar_changed:
@@ -570,9 +598,28 @@ async def update_reminder(
         if payload.due_at is not None and original_due_at is not None
         else None
     )
+    end_delta = (
+        normalize_due_at(payload.ends_at, settings.app_timezone, allow_sunday=True)
+        - (
+            original_ends_at.replace(tzinfo=UTC)
+            if original_ends_at.tzinfo is None
+            else original_ends_at
+        )
+        if payload.ends_at is not None and original_ends_at is not None
+        else None
+    )
+    if payload.due_at is not None and payload.ends_at is not None:
+        start = normalize_due_at(
+            payload.due_at, settings.app_timezone, allow_sunday=reminder.series_id is not None
+        )
+        end = normalize_due_at(payload.ends_at, settings.app_timezone, allow_sunday=True)
+        if end <= start:
+            raise HTTPException(422, "ends_at must be after due_at")
     for item in targets:
         await require_calendar_access(session, item.calendar_id, user.id)
-        if item.kind == ReminderKind.DAY and payload.due_at is not None:
+        if item.kind == ReminderKind.DAY and (
+            payload.due_at is not None or payload.ends_at is not None
+        ):
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_CONTENT, "DAY reminder forbids due_at"
             )
@@ -588,8 +635,6 @@ async def update_reminder(
             item.text = payload.text
         if payload.completed is not None:
             item.completed = payload.completed
-        if "ends_at" in payload.model_fields_set:
-            item.ends_at = payload.ends_at
         target_due_date = (
             item.due_date + date_delta
             if date_delta is not None and item.due_date is not None
@@ -616,6 +661,34 @@ async def update_reminder(
             normalize_due_at(
                 item.due_at, settings.app_timezone, allow_sunday=item.series_id is not None
             )
+        if end_delta is not None and item.ends_at is not None:
+            item_end = (
+                item.ends_at.replace(tzinfo=UTC) if item.ends_at.tzinfo is None else item.ends_at
+            )
+            item.ends_at = item_end + end_delta
+            normalize_due_at(item.ends_at, settings.app_timezone, allow_sunday=True)
+        if (
+            payload.due_at is not None
+            and payload.ends_at is not None
+            and item.due_at is not None
+            and (item.ends_at is None or original_ends_at is None)
+        ):
+            item_start = (
+                item.due_at.replace(tzinfo=UTC) if item.due_at.tzinfo is None else item.due_at
+            )
+            item.ends_at = item_start + (
+                normalize_due_at(payload.ends_at, settings.app_timezone, allow_sunday=True)
+                - normalize_due_at(payload.due_at, settings.app_timezone, allow_sunday=True)
+            )
+        if item.due_at is not None and item.ends_at is not None:
+            item_start = (
+                item.due_at.replace(tzinfo=UTC) if item.due_at.tzinfo is None else item.due_at
+            )
+            item_end = (
+                item.ends_at.replace(tzinfo=UTC) if item.ends_at.tzinfo is None else item.ends_at
+            )
+            if item_end <= item_start:
+                raise HTTPException(422, "ends_at must be after due_at for every occurrence")
         if payload.tag_ids is not None:
             await validate_tag_ids(session, target_calendar_id, payload.tag_ids)
             await replace_reminder_tags(session, item.id, payload.tag_ids)

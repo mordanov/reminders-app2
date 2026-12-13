@@ -5,13 +5,13 @@
 ## Timed interval contract rollout
 
 Migration 0010 backfills `ends_at` on existing timed rows to one hour after `due_at`;
-date-only rows remain null. The ORM and API output expose the nullable field, and
-create/update handlers persist supplied ends. Omitting the end from an update preserves it;
-explicit null clears it. The database rejects date-only ends and non-null timed ends at
-or before their starts. Legacy creates may still omit the end. End timezone normalization
-and recurrence-aware end shifting are not yet implemented; recurring creates and future
-updates currently assign the same supplied end to every target, which can violate the
-constraint. Moving a start to or beyond its unchanged end is also rejected.
+date-only rows remain null. The API requires both offset-aware endpoints on timed creates
+and paired timed edits, normalizes them to UTC, and rejects non-positive intervals. Each
+recurrence preserves the start-to-end local calendar-day offset and end wall-clock time;
+DST gaps and invalid generated intervals are rejected before insertion. Future edits shift
+both endpoints by their respective selected-occurrence UTC deltas and reject any invalid
+result. The demo mirrors end generation and shifting, and fills missing ends in stored demo
+data. The existing dialog does not yet collect an end time; that follows in Task 5.
 
 ## Recurring reminder creation
 
@@ -44,7 +44,7 @@ existing series remain representable.
 **Transformations:**
 1. Load the selected active reminder and verify calendar access and its optimistic version.
 2. For `single`, target only that row. For `future`, query the same `series_id` with an equal or greater `recurrence_index`.
-3. Update content, calendar, tags, completion, and shift dates/times by the selected reminder's delta, or soft-delete every target.
+3. Update content, calendar, tags, completion, and shift dates and timed interval endpoints by the selected reminder's corresponding deltas, or soft-delete every target.
 4. Increment versions, write audit entries, commit, publish an event, and invalidate week/month query caches in the browser (and search for dialog saves).
 
 **Shape at each step:** frontend `Reminder` plus `ReminderSeriesScope`; API query `scope` and `ReminderUpdate`; backend `Reminder` rows and audit entries.  
