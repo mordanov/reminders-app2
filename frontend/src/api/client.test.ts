@@ -156,7 +156,7 @@ describe("HTTP API contract", () => {
   it("does not turn an empty calendar selection into backend 'all calendars'", async () => {
     await expect(httpApi.week("2026-08-24", [])).resolves.toEqual({
       start: "2026-08-24",
-      end: "2026-08-29",
+      end: "2026-08-30",
       reminders: [],
     });
     expect(fetchMock).not.toHaveBeenCalled();

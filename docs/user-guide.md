@@ -9,9 +9,8 @@ Basic Auth credentials to switch users.
 
 ## Weekly planner
 
-The weekly planner shows Monday through Saturday. Reminders can be scheduled on
-Sunday, but those occurrences are outside this weekly view. Use the previous, next, and
-today controls to move between weeks, or open the date picker to jump to a week. The selected
+The weekly planner shows Monday through Sunday, and reminders can be created on any
+day. Use the previous, next, and today controls to move between weeks, or open the date picker to jump to a week. The selected
 week is part of the URL, so refreshes and bookmarks retain it. Past weeks remain editable.
 
 Select one or more calendar buttons on the left. Each reminder uses its calendar's text

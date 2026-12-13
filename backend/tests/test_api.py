@@ -556,11 +556,39 @@ async def test_tags_weekly_reminders_search_and_stale_version(
         json={
             "calendar_id": calendar["id"],
             "kind": "DAY",
-            "text": "invalid",
+            "text": "Sunday task",
             "due_date": date(2026, 8, 30).isoformat(),
         },
     )
-    assert sunday.status_code == 422
+    assert sunday.status_code == 201, sunday.text
+    week = await client.get("/api/weeks/2026-08-24", headers=alice_headers)
+    assert week.json()["end"] == "2026-08-30"
+    assert sunday.json()["items"][0]["id"] in [item["id"] for item in week.json()["reminders"]]
+
+
+async def test_sunday_timed_one_off_in_week(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    calendar = await create_calendar(client, alice_headers)
+    created = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DATETIME",
+            "text": "Sunday timed task",
+            "due_at": "2026-08-30T23:00:00+02:00",
+            "ends_at": "2026-08-31T00:00:00+02:00",
+        },
+    )
+    assert created.status_code == 201, created.text
+    week = await client.get("/api/weeks/2026-08-24", headers=alice_headers)
+    assert week.json()["end"] == "2026-08-30"
+    assert created.json()["items"][0]["id"] in [item["id"] for item in week.json()["reminders"]]
+    following = await client.get("/api/weeks/2026-08-31", headers=alice_headers)
+    assert created.json()["items"][0]["id"] not in [
+        item["id"] for item in following.json()["reminders"]
+    ]
 
 
 @pytest.mark.parametrize(

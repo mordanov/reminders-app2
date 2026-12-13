@@ -34,7 +34,7 @@ describe("demo API", () => {
     const calendars = await demoApi.calendars();
     const calendarId = calendars[0].id;
     const existingWeek = await demoApi.week("2026-08-24", calendars.map((calendar) => calendar.id));
-    expect(existingWeek.end).toBe("2026-08-29");
+    expect(existingWeek.end).toBe("2026-08-30");
 
     const dayResult = await demoApi.createReminder({
       calendar_id: calendarId,
@@ -88,6 +88,17 @@ describe("demo API", () => {
     expect(changed).toHaveLength(1);
     await demoApi.deleteReminder(updated);
     expect((await demoApi.search({ text: "Coverage task" })).some((item) => item.id === updated.id)).toBe(false);
+  });
+
+  it("includes a Sunday one-off reminder in its week but not the following week", async () => {
+    const calendar = (await demoApi.calendars())[0];
+    const created = await demoApi.createReminder({
+      calendar_id: calendar.id, kind: "DAY", text: "Sunday task", due_date: "2026-08-30",
+      due_at: null, completed: false, tag_ids: [], repeat: false,
+    });
+    expect(created.items[0].due_date).toBe("2026-08-30");
+    expect((await demoApi.week("2026-08-24", [calendar.id])).reminders).toContainEqual(created.items[0]);
+    expect((await demoApi.week("2026-08-31", [calendar.id])).reminders).not.toContainEqual(created.items[0]);
   });
 
   it("moves future date-only reminders by calendar days across daylight-saving time", async () => {

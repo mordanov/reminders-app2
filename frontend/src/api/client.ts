@@ -127,7 +127,7 @@ export const httpApi: ApiClient = {
     if (!calendarIds.length) {
       return Promise.resolve({
         start,
-        end: toDateKey(addDays(parseDate(start), 5)),
+        end: toDateKey(addDays(parseDate(start), 6)),
         reminders: [],
       });
     }

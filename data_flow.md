@@ -14,6 +14,12 @@ result. The demo enforces the same timed endpoint pairing and ordering, validate
 targets before mutation, and fills missing ends in stored demo data. The existing dialog
 does not yet collect an end time and cannot submit timed reminders until Task 5.
 
+## Weekly planner
+
+The week API and demo return reminders from Monday through Sunday, grouped by the
+application time zone. The frontend filters the same inclusive range and presents seven
+day columns; date-only reminders can be moved between them.
+
 ## Recurring reminder creation
 
 **Contract transition:** The frontend and demo send a period and inclusive end date for

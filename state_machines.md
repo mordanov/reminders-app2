@@ -5,7 +5,8 @@
 ## Reminder occurrence
 
 **States:** active, completed, soft-deleted  
-**Initial:** active  
+**Initial:** active; creation and date edits accept all calendar days, including Sunday.
+
 **Transitions:**
 - active -> completed on `PATCH /api/reminders/{id}` with `completed=true`, guarded by calendar access and a matching version
 - completed -> active on `PATCH /api/reminders/{id}` with `completed=false`, guarded by calendar access and a matching version

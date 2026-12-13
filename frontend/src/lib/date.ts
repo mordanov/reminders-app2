@@ -60,7 +60,7 @@ export function addWeeks(date: Date, amount: number): Date {
 
 export function visibleDays(weekStart: string): Date[] {
   const start = parseDate(weekStart);
-  return Array.from({ length: 6 }, (_, index) => addDays(start, index));
+  return Array.from({ length: 7 }, (_, index) => addDays(start, index));
 }
 
 export function localDateTimeValue(
@@ -124,7 +124,7 @@ export function reminderDateKey(reminder: Reminder): string {
 
 export function formatWeekRange(weekStart: string, locale: Locale): string {
   const start = parseDate(weekStart);
-  const end = addDays(start, 5);
+  const end = addDays(start, 6);
   const format = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" });
   return `${format.format(start)} — ${format.format(end)}, ${end.getFullYear()}`;
 }

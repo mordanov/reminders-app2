@@ -330,7 +330,7 @@ export const demoApi = {
   },
   async week(start: string, calendarIds: string[]): Promise<Week> {
     const endDate = new Date(`${start}T00:00:00`);
-    endDate.setDate(endDate.getDate() + 5);
+    endDate.setDate(endDate.getDate() + 6);
     const end = toDateKey(endDate);
     return {
       start,

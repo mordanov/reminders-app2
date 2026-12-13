@@ -798,7 +798,7 @@ async def get_week(
 ) -> WeekOut:
     if week_start.weekday() != 0:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "week_start must be Monday")
-    end = week_start + timedelta(days=5)
+    end = week_start + timedelta(days=6)
     allowed = accessible_calendars(user.id).subquery()
     conditions = [Reminder.calendar_id.in_(select(allowed.c.id))]
     if calendar_ids:

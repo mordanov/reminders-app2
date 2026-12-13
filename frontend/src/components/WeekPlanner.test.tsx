@@ -26,7 +26,7 @@ describe("weekly planner", () => {
   it("builds, serializes, drags, and keyboard-moves day boards", () => {
     const reminders = [secondDayReminder, dayReminder, nextDayReminder, timedReminder];
     const columns = buildWeekColumns("2026-08-24", reminders);
-    expect(columns).toHaveLength(6);
+    expect(columns).toHaveLength(7);
     expect(serializeDayColumns(columns)[0].reminder_ids).toEqual([dayReminder.id, secondDayReminder.id]);
 
     expect(reorderDayByDrag(columns, reminders, dayReminder.id, dayReminder.id)).toBeNull();
@@ -62,7 +62,10 @@ describe("weekly planner", () => {
       nextDayReminder.id,
     ]);
     const saturday = { ...dayReminder, id: "sat", due_date: "2026-08-29" };
-    expect(moveDayByKeyboard(buildWeekColumns("2026-08-24", [saturday]), saturday, "next")).toBeNull();
+    const sunday = { ...dayReminder, id: "sun", due_date: "2026-08-30" };
+    const weekend = buildWeekColumns("2026-08-24", [saturday, sunday]);
+    expect(serializeDayColumns(moveDayByKeyboard(weekend, saturday, "next")!)[6].reminder_ids).toEqual([sunday.id, saturday.id]);
+    expect(moveDayByKeyboard(weekend, sunday, "next")).toBeNull();
   });
 
   it("renders day tasks before timed tasks and exposes all accessible actions", async () => {
@@ -75,7 +78,7 @@ describe("weekly planner", () => {
     render(
       <WeekPlanner
         week="2026-08-24"
-        reminders={[dayReminder, secondDayReminder, nextDayReminder, timedReminder]}
+        reminders={[dayReminder, secondDayReminder, nextDayReminder, timedReminder, { ...dayReminder, id: "sat", due_date: "2026-08-29" }, { ...dayReminder, id: "sun", due_date: "2026-08-30" }]}
         calendars={[ownedCalendar]}
         tags={[focusTag]}
         locale="ru"
@@ -87,7 +90,10 @@ describe("weekly planner", () => {
       />,
     );
 
-    expect(screen.getAllByRole("article")).toHaveLength(6);
+    expect(screen.getAllByRole("article")).toHaveLength(7);
+    const nextButtons = screen.getAllByRole("button", { name: "Переместить на следующий день" });
+    expect(nextButtons.at(-2)).toBeEnabled();
+    expect(nextButtons.at(-1)).toBeDisabled();
     expect(screen.getAllByText("#focus").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Work").some((element) => element.hasAttribute("title"))).toBe(true);
     expect(screen.getByText(/\d{2}:30/)).toBeInTheDocument();

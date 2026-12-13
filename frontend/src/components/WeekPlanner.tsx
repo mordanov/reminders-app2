@@ -173,7 +173,7 @@ function TaskCard({
             <button
               type="button"
               className="icon-button icon-button--tiny"
-              disabled={dayIndex === 5}
+              disabled={dayIndex === 6}
               onClick={() => onKeyboardMove(reminder, "next")}
               aria-label={t("moveNext")}
             >

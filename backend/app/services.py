@@ -73,8 +73,7 @@ def accessible_text_color(background: str) -> str:
 
 
 def validate_workday(value: date) -> None:
-    if value.weekday() == 6:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Sunday is not supported")
+    """Accept every calendar date, including Sunday."""
 
 
 def normalize_due_at(

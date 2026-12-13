@@ -997,6 +997,10 @@ select:disabled {
   gap: 10px;
 }
 
+.week-grid > .day-column:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .day-column {
   position: relative;
   min-width: 0;

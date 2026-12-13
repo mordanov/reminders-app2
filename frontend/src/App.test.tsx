@@ -50,6 +50,9 @@ describe("planner app", () => {
       dayReminder,
       { ...dayReminder, id: "outside", due_date: "2026-08-30" },
     ], ["other"], "2026-08-24")).toEqual([]);
+    const sunday = { ...dayReminder, id: "sunday", due_date: "2026-08-30" };
+    const nextMonday = { ...dayReminder, id: "next-monday", due_date: "2026-08-31" };
+    expect(filterWeekReminders([sunday, nextMonday], [dayReminder.calendar_id], "2026-08-24")).toEqual([sunday]);
     expect(visibleCategories([personalCategory, globalCategory], [], "user-demo")).toEqual([personalCategory]);
     expect(visibleCategories(
       [personalCategory, globalCategory],
@@ -69,7 +72,7 @@ describe("planner app", () => {
     const search = vi.spyOn(api, "search");
     renderApp();
     expect(await screen.findByRole("heading", { name: "Моя неделя" })).toBeInTheDocument();
-    expect(await screen.findAllByRole("article")).toHaveLength(6);
+    expect(await screen.findAllByRole("article")).toHaveLength(7);
 
     // calendar bar is collapsed by default — open it to expose all calendar controls
     fireEvent.click(screen.getByRole("button", { name: "Календари" }));

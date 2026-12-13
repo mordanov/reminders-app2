@@ -6,7 +6,8 @@ Collaborative planning of date-only and timed reminders in private and shared ca
 
 **Reminder**:
 A scheduled piece of work owned by one calendar. A reminder is either date-only (`DAY`)
-or assigned an exact local date and time (`DATETIME`).
+or assigned an exact local date and time (`DATETIME`). Either kind may be scheduled on
+any calendar day, including Sunday.
 _Avoid_: copy, event
 <!-- source: backend/app/models.py:136 -->
 
