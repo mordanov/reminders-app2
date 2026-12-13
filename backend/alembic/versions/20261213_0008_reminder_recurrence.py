@@ -33,9 +33,7 @@ def upgrade() -> None:
     op.add_column("reminders", sa.Column("recurrence_index", sa.Integer(), nullable=True))
     op.add_column("reminders", sa.Column("recurrence_count", sa.Integer(), nullable=True))
     op.create_index("ix_reminders_series_id", "reminders", ["series_id"])
-    op.create_index(
-        "ix_reminders_series_index", "reminders", ["series_id", "recurrence_index"]
-    )
+    op.create_index("ix_reminders_series_index", "reminders", ["series_id", "recurrence_index"])
     with op.batch_alter_table("reminders") as batch_op:
         batch_op.create_check_constraint(
             "ck_reminders_reminder_recurrence_shape",
@@ -50,9 +48,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     with op.batch_alter_table("reminders") as batch_op:
-        batch_op.drop_constraint(
-            "ck_reminders_reminder_recurrence_shape", type_="check"
-        )
+        batch_op.drop_constraint("ck_reminders_reminder_recurrence_shape", type_="check")
     op.drop_index("ix_reminders_series_index", table_name="reminders")
     op.drop_index("ix_reminders_series_id", table_name="reminders")
     op.drop_column("reminders", "recurrence_count")

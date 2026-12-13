@@ -580,9 +580,7 @@ async def update_reminder(
             if date_delta is not None and item.due_date is not None
             else item.due_date
         )
-        if target_due_date is not None and (
-            calendar_changed or target_due_date != item.due_date
-        ):
+        if target_due_date is not None and (calendar_changed or target_due_date != item.due_date):
             validate_workday(target_due_date)
             item.due_date = target_due_date
             maximum = await session.scalar(
