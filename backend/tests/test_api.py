@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -16,6 +16,12 @@ async def create_calendar(client: AsyncClient, headers: dict[str, str], name: st
     )
     assert response.status_code == 201, response.text
     return response.json()
+
+
+def utc_instant(value: str) -> datetime:
+    parsed = datetime.fromisoformat(value)
+    assert parsed.utcoffset() is not None, f"timestamp must include a UTC offset: {value}"
+    return parsed.astimezone(UTC)
 
 
 async def test_timed_reminder_persists_supplied_end_on_create_and_update(
@@ -36,9 +42,7 @@ async def test_timed_reminder_persists_supplied_end_on_create_and_update(
     assert created.status_code == 201, created.text
     item = created.json()["items"][0]
     assert item["ends_at"] is not None
-    assert datetime.fromisoformat(item["ends_at"].replace("Z", "+00:00")).replace(
-        tzinfo=None
-    ) == datetime(2026, 8, 25, 10)
+    assert utc_instant(item["ends_at"]) == datetime(2026, 8, 25, 10, tzinfo=UTC)
 
     updated = await client.patch(
         f"/api/reminders/{item['id']}",
@@ -52,9 +56,7 @@ async def test_timed_reminder_persists_supplied_end_on_create_and_update(
     assert updated.status_code == 200, updated.text
     item = updated.json()
     assert item["ends_at"] is not None
-    assert datetime.fromisoformat(item["ends_at"].replace("Z", "+00:00")).replace(
-        tzinfo=None
-    ) == datetime(2026, 8, 25, 11, 30)
+    assert utc_instant(item["ends_at"]) == datetime(2026, 8, 25, 11, 30, tzinfo=UTC)
 
     unchanged = await client.patch(
         f"/api/reminders/{item['id']}",
@@ -62,9 +64,7 @@ async def test_timed_reminder_persists_supplied_end_on_create_and_update(
         json={"version": item["version"], "text": "Updated task"},
     )
     assert unchanged.status_code == 200, unchanged.text
-    assert datetime.fromisoformat(unchanged.json()["ends_at"].replace("Z", "+00:00")).replace(
-        tzinfo=None
-    ) == datetime(2026, 8, 25, 11, 30)
+    assert utc_instant(unchanged.json()["ends_at"]) == datetime(2026, 8, 25, 11, 30, tzinfo=UTC)
 
 
 async def test_datetime_create_requires_actionable_end_time(
@@ -122,10 +122,10 @@ async def test_datetime_create_normalizes_valid_interval(
     )
     assert response.status_code == 201, response.text
     item = response.json()["items"][0]
+    assert item["due_at"].endswith("Z")
     assert item["ends_at"].endswith("Z")
-    assert datetime.fromisoformat(item["ends_at"]) == datetime.fromisoformat(
-        "2026-08-25T09:00:00+00:00"
-    )
+    assert utc_instant(item["due_at"]) == datetime(2026, 8, 25, 8, tzinfo=UTC)
+    assert utc_instant(item["ends_at"]) == datetime(2026, 8, 25, 9, tzinfo=UTC)
 
 
 @pytest.mark.parametrize(
@@ -191,12 +191,8 @@ async def test_datetime_update_accepts_both_times(
     )
     assert response.status_code == 200, response.text
     updated = response.json()
-    assert datetime.fromisoformat(updated["due_at"]).replace(tzinfo=None) == datetime(
-        2026, 8, 25, 12
-    )
-    assert datetime.fromisoformat(updated["ends_at"]).replace(tzinfo=None) == datetime(
-        2026, 8, 25, 13, 30
-    )
+    assert utc_instant(updated["due_at"]) == datetime(2026, 8, 25, 12, tzinfo=UTC)
+    assert utc_instant(updated["ends_at"]) == datetime(2026, 8, 25, 13, 30, tzinfo=UTC)
 
 
 async def test_datetime_future_series_shifts_intervals_without_changing_earlier_items(
@@ -221,6 +217,8 @@ async def test_datetime_future_series_shifts_intervals_without_changing_earlier_
     assert created.status_code == 201, created.text
     items = created.json()["items"]
     assert len(items) == 3
+    assert utc_instant(items[0]["due_at"]) == datetime(2026, 8, 25, 9, tzinfo=UTC)
+    assert utc_instant(items[0]["ends_at"]) == datetime(2026, 9, 9, 10, tzinfo=UTC)
     selected = items[1]
     response = await client.patch(
         f"/api/reminders/{selected['id']}?scope=future",
@@ -239,14 +237,14 @@ async def test_datetime_future_series_shifts_intervals_without_changing_earlier_
     by_id = {item["id"]: item for item in found.json()}
     assert set(by_id) == {item["id"] for item in items}
     expected = [
-        (datetime(2026, 8, 25, 9), datetime(2026, 9, 9, 10)),
-        (datetime(2026, 9, 1, 10, 30), datetime(2026, 9, 16, 11, 30)),
-        (datetime(2026, 9, 8, 10, 30), datetime(2026, 9, 23, 11, 30)),
+        (datetime(2026, 8, 25, 9, tzinfo=UTC), datetime(2026, 9, 9, 10, tzinfo=UTC)),
+        (datetime(2026, 9, 1, 10, 30, tzinfo=UTC), datetime(2026, 9, 16, 11, 30, tzinfo=UTC)),
+        (datetime(2026, 9, 8, 10, 30, tzinfo=UTC), datetime(2026, 9, 23, 11, 30, tzinfo=UTC)),
     ]
     for original, (start, end) in zip(items, expected, strict=True):
         actual = by_id[original["id"]]
-        actual_start = datetime.fromisoformat(actual["due_at"]).replace(tzinfo=None)
-        actual_end = datetime.fromisoformat(actual["ends_at"]).replace(tzinfo=None)
+        actual_start = utc_instant(actual["due_at"])
+        actual_end = utc_instant(actual["ends_at"])
         assert actual_start == start
         assert actual_end == end
         assert actual_end - actual_start == timedelta(days=15, hours=1)
