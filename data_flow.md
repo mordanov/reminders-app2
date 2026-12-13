@@ -12,10 +12,11 @@ DST gaps and invalid generated intervals are rejected before insertion. Future e
 both endpoints by their respective selected-occurrence UTC deltas and reject any invalid
 result. The demo enforces the same timed endpoint pairing and ordering, validates all future
 targets before mutation, and fills missing ends in stored demo data. The reminder dialog
-requires both local datetime values, validates that the end follows the start, converts
-both endpoints to ISO, and submits the pair for create and update. Week, day, and month
-views display the 24-hour interval; day slots use the start, while weekly and month lists
-sort timed reminders by start.
+requires both local datetime values for timed reminders, validates that the end follows
+the start, converts both endpoints to ISO, and submits the pair for timed creates and
+updates. DAY creates retain null time fields; DAY updates send only `due_date`. Week, day,
+and month views display the 24-hour interval; day slots use the start, while weekly and
+month lists sort timed reminders by start.
 
 ## Weekly planner
 

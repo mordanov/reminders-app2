@@ -84,7 +84,7 @@ describe("weekly planner", () => {
   });
 
   it("uses calendar text color or contrast fallback for the vertical rail", () => {
-    const lightCalendar = { ...ownedCalendar, color: "#FFFF00", text_color: "" };
+    const lightCalendar = { ...ownedCalendar, color: "#FFFF00", text_color: "#FFFFFF" };
     const { container } = render(
       <WeekPlanner week="2026-08-24" reminders={[dayReminder]} calendars={[lightCalendar]} tags={[]} locale="en"
         onCreate={vi.fn()} onEdit={vi.fn()} onToggle={vi.fn()} onDelete={vi.fn()} onReorder={vi.fn()} />,

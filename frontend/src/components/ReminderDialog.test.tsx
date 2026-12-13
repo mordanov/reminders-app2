@@ -442,6 +442,31 @@ describe("reminder dialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it("updates a day reminder without sending timed endpoint fields", async () => {
+    const user = userEvent.setup();
+    const update = vi.spyOn(api, "updateReminder").mockResolvedValue({ ...dayReminder, version: 2 });
+    renderWithClient(
+      <ReminderDialog
+        open
+        onOpenChange={vi.fn()}
+        calendars={[ownedCalendar]}
+        reminders={[dayReminder]}
+        initialDate="2026-08-24"
+        reminder={dayReminder}
+        onError={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Сохранить" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(
+      dayReminder,
+      expect.objectContaining({ due_date: dayReminder.due_date }),
+      "single",
+    ));
+    const payload = vi.mocked(api.updateReminder).mock.calls[0][1];
+    expect(payload).not.toHaveProperty("due_at");
+    expect(payload).not.toHaveProperty("ends_at");
+  });
+
   it("preserves original UTC instants for an unchanged interval in a daylight-saving overlap", async () => {
     const user = userEvent.setup();
     const overlapReminder = {

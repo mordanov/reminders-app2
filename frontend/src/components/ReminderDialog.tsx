@@ -139,17 +139,18 @@ export function ReminderDialog({
       const scope = effectiveReminder?.series_id && window.confirm(t("updateSeriesPrompt"))
         ? "future"
         : "single";
+      const dateFields = value.kind === "DAY"
+        ? { due_date: value.due_date }
+        : {
+            due_date: null,
+            due_at: value.due_at ? dateTimeToIso(value.due_at, effectiveReminder?.due_at) : null,
+            ends_at: value.ends_at ? dateTimeToIso(value.ends_at, effectiveReminder?.ends_at) : null,
+          };
       return api.updateReminder(effectiveReminder!, {
         calendar_id: value.calendar_id,
         text: value.text,
         completed: value.completed,
-        due_date: value.kind === "DAY" ? value.due_date : null,
-        due_at: value.kind === "DATETIME" && value.due_at
-          ? dateTimeToIso(value.due_at, effectiveReminder?.due_at)
-          : null,
-        ends_at: value.kind === "DATETIME" && value.ends_at
-          ? dateTimeToIso(value.ends_at, effectiveReminder?.ends_at)
-          : null,
+        ...dateFields,
         tag_ids:
           value.calendar_id !== effectiveReminder?.calendar_id && value.tag_ids.length === 0
             ? undefined

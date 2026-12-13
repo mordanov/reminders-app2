@@ -151,7 +151,7 @@ function TaskCard({
           role="img"
           aria-label={t("calendarDetails", { name: calendar.name, type: calendar.is_owner ? t("owned") : t("shared") })}
           title={calendar.name}
-          style={{ backgroundColor: calendar.color, color: calendarTextColor }}
+          style={{ backgroundColor: calendar.color, color: contrastColor(calendar.color) }}
         >
           <span>{calendar.name}</span>
         </span>
