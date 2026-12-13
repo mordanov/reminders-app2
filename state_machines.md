@@ -18,8 +18,9 @@
 ## Recurrence series
 
 **States:** created, partially modified, partially deleted, fully deleted  
-**Initial:** created; the create schema requires a recurrence period and exactly one
-of end date or count, and requires `weekly_count` to remain 1. End-date generation
+**Initial:** created; the frontend requires a recurrence period and inclusive end date,
+while the create API also accepts legacy count-based requests for compatibility. Repeating
+reminders may start on Sunday; non-repeating reminders may not. End-date generation
 accepts one to 1000 occurrences and rejects an end date before the first period-adjusted
 occurrence.
 

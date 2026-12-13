@@ -1,4 +1,5 @@
-import { addDays, parseDate, reminderDateKey, toDateKey } from "../lib/date";
+import { addDays, localDateTimeValue, parseDate, reminderDateKey, toDateKey, zonedDateTimeToIso } from "../lib/date";
+import { recurrenceDatesThrough } from "../lib/recurrence";
 import { ApiError } from "../types";
 import type {
   Calendar,
@@ -13,7 +14,6 @@ import type {
   Reminder,
   ReminderCreatePayload,
   ReminderSeriesScope,
-  RecurrencePeriod,
   SearchFilters,
   Share,
   ShoppingList,
@@ -54,32 +54,6 @@ function uid(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function recurrenceDate(value: Date, period: RecurrencePeriod, occurrence: number): Date {
-  const result = new Date(value);
-  if (period === "MONTHLY") {
-    const day = result.getDate();
-    result.setDate(1);
-    result.setMonth(result.getMonth() + occurrence);
-    const lastDay = new Date(result.getFullYear(), result.getMonth() + 1, 0).getDate();
-    result.setDate(Math.min(day, lastDay));
-  } else if (period === "BIWEEKLY") {
-    result.setDate(result.getDate() + occurrence * 14);
-  } else {
-    let remaining = occurrence;
-    while (remaining > 0) {
-      result.setDate(result.getDate() + 1);
-      if (
-        (period === "DAILY" && result.getDay() !== 0) ||
-        (period === "WEEKDAYS" && result.getDay() >= 1 && result.getDay() <= 5)
-      ) {
-        remaining -= 1;
-      }
-    }
-  }
-  if (result.getDay() === 0) result.setDate(result.getDate() + 1);
-  return result;
-}
-
 function calendarDayNumber(value: string): number {
   const [year, month, day] = value.split("-").map(Number);
   return Date.UTC(year, month - 1, day) / 86_400_000;
@@ -115,6 +89,7 @@ function initialState(): DemoState {
       due_at: null,
       day_order: 0,
       completed: false,
+      recurrence_end_date: null,
       version: 1,
       tag_ids: ["tag-focus"],
       created_at: now.toISOString(),
@@ -128,6 +103,7 @@ function initialState(): DemoState {
       due_at: null,
       day_order: 1,
       completed: true,
+      recurrence_end_date: null,
       version: 1,
       tag_ids: ["tag-home"],
       created_at: now.toISOString(),
@@ -141,6 +117,7 @@ function initialState(): DemoState {
       due_at: timed(1, 11),
       day_order: null,
       completed: false,
+      recurrence_end_date: null,
       version: 1,
       tag_ids: ["tag-meeting"],
       created_at: now.toISOString(),
@@ -154,6 +131,7 @@ function initialState(): DemoState {
       due_at: null,
       day_order: 0,
       completed: false,
+      recurrence_end_date: null,
       version: 1,
       tag_ids: [],
       created_at: now.toISOString(),
@@ -167,6 +145,7 @@ function initialState(): DemoState {
       due_at: timed(5, 13),
       day_order: null,
       completed: false,
+      recurrence_end_date: null,
       version: 1,
       tag_ids: ["tag-home"],
       created_at: now.toISOString(),
@@ -357,20 +336,22 @@ export const demoApi = {
   },
   async createReminder(payload: ReminderCreatePayload): Promise<{ items: Reminder[]; warnings: string[] }> {
     const warnings: string[] = [];
-    if (payload.repeat && payload.recurrence_end_date != null) {
-      throw new ApiError(422, "recurrence end date is not supported yet");
-    }
-    const count = payload.repeat ? payload.recurrence_count ?? 2 : 1;
+    const startDate = payload.kind === "DAY"
+      ? payload.due_date
+      : payload.due_at ? localDateTimeValue(payload.due_at).slice(0, 10) : null;
+    if (!startDate) throw new ApiError(422, "a due date or time is required");
+    const period = payload.repeat ? payload.recurrence_period : null;
+    const occurrenceDates = payload.repeat
+      ? recurrenceDatesThrough(startDate, payload.recurrence_period, payload.recurrence_end_date)
+      : [startDate];
+    const count = occurrenceDates.length;
     const seriesId = payload.repeat ? uid("series") : null;
-    const items = Array.from({ length: count }, (_, offset) => {
-      const period = payload.recurrence_period ?? "DAILY";
-      const date = payload.due_date
-        ? recurrenceDate(new Date(`${payload.due_date}T00:00:00`), period, offset)
-        : null;
-      const dueAt = payload.due_at
-        ? recurrenceDate(new Date(payload.due_at), period, offset).toISOString()
-        : null;
-      const dueDate = date ? toDateKey(date) : null;
+    const wallClock = payload.kind === "DATETIME" && payload.due_at
+      ? localDateTimeValue(payload.due_at).slice(11)
+      : null;
+    const items = occurrenceDates.map((occurrenceDate, offset) => {
+      const dueDate = payload.kind === "DAY" ? occurrenceDate : null;
+      const dueAt = wallClock ? zonedDateTimeToIso(`${occurrenceDate}T${wallClock}`) : null;
       if (state.reminders.some((item) => item.calendar_id === payload.calendar_id && item.text === payload.text && item.due_date === dueDate && item.due_at === dueAt)) {
         warnings.push(`duplicate allowed for occurrence ${offset + 1}`);
       }
@@ -384,9 +365,10 @@ export const demoApi = {
         day_order: payload.kind === "DAY" ? state.reminders.filter((item) => item.due_date === dueDate).length : null,
         completed: payload.completed,
         series_id: seriesId,
-        recurrence_period: payload.repeat ? period : null,
+        recurrence_period: period,
         recurrence_index: payload.repeat ? offset : null,
         recurrence_count: payload.repeat ? count : null,
+        recurrence_end_date: payload.repeat ? payload.recurrence_end_date : null,
         version: 1,
         tag_ids: payload.tag_ids,
         created_at: new Date().toISOString(),
@@ -396,6 +378,7 @@ export const demoApi = {
     save();
     return clone({ items, warnings });
   },
+
   async updateReminder(
     reminder: Reminder,
     payload: Partial<Reminder>,

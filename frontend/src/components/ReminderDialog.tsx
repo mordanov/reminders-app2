@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
 import {
+  isValidDay,
   localDateTimeValue,
   reminderDateKey,
   zonedDateTimeToIso,
@@ -35,7 +36,7 @@ function initialDraft(calendarId: string, date: string, reminder?: Reminder): Re
     tag_ids: reminder?.tag_ids ?? [],
     repeat: false,
     recurrence_period: "DAILY",
-    recurrence_count: 2,
+    recurrence_end_date: null,
   };
 }
 
@@ -108,14 +109,14 @@ export function ReminderDialog({
         tag_ids: value.tag_ids,
       };
       if (!value.repeat) return api.createReminder({ ...payload, repeat: false });
-      if (value.recurrence_period === null || value.recurrence_count == null) {
-        throw new Error("Recurrence period and count are required");
+      if (value.recurrence_period === null || value.recurrence_end_date === null) {
+        throw new Error("Recurrence period and end date are required");
       }
       return api.createReminder({
         ...payload,
         repeat: true,
         recurrence_period: value.recurrence_period,
-        recurrence_count: value.recurrence_count,
+        recurrence_end_date: value.recurrence_end_date,
       });
     },
     onSuccess: async (result, { action, session: requestSession }) => {
@@ -179,8 +180,8 @@ export function ReminderDialog({
       setError(t("textRequired"));
       return;
     }
-    const date = draft.kind === "DAY" ? draft.due_date : draft.due_at?.slice(0, 10);
-    if (!date || new Date(`${date}T00:00:00`).getDay() === 0) {
+    const date = (draft.kind === "DAY" ? draft.due_date : draft.due_at?.slice(0, 10)) ?? null;
+    if (!isValidDay(date) || (!draft.repeat && new Date(`${date}T00:00:00`).getDay() === 0)) {
       setError(t("invalidDate"));
       return;
     }
@@ -188,18 +189,15 @@ export function ReminderDialog({
       setError(t("tagLimit"));
       return;
     }
-    if (
-      !effectiveReminder &&
-      draft.repeat &&
-      (
+    if (!effectiveReminder && draft.repeat) {
+      if (
         !draft.recurrence_period ||
-        !draft.recurrence_count ||
-        draft.recurrence_count < 2 ||
-        draft.recurrence_count > 100
-      )
-    ) {
-      setError(t("repeatCountError"));
-      return;
+        !isValidDay(draft.recurrence_end_date) ||
+        draft.recurrence_end_date < date
+      ) {
+        setError(t("repeatEndDateError"));
+        return;
+      }
     }
     if (!effectiveReminder && duplicate && !allowDuplicate) {
       setDuplicateAction(action);
@@ -321,25 +319,20 @@ export function ReminderDialog({
                   >
                     <option value="DAILY">{t("repeatDaily")}</option>
                     <option value="WEEKDAYS">{t("repeatWeekdays")}</option>
+                    <option value="WEEKLY">{t("repeatWeekly")}</option>
                     <option value="BIWEEKLY">{t("repeatBiweekly")}</option>
                     <option value="MONTHLY">{t("repeatMonthly")}</option>
                   </select>
                 </label>
                 <label className="field">
-                  <span>{t("repeatCount")}</span>
+                  <span>{t("repeatEndDate")}</span>
                   <input
-                    type="number"
-                    min={2}
-                    max={100}
+                    type="date"
+                    min={draft.kind === "DAY" ? draft.due_date ?? undefined : draft.due_at?.slice(0, 10)}
                     required
-                    value={draft.recurrence_count ?? 2}
-                    onChange={(event) => setDraft({
-                      ...draft,
-                      recurrence_count: Number(event.target.value),
-                    })}
-                    aria-describedby="repeat-help"
+                    value={draft.recurrence_end_date ?? ""}
+                    onChange={(event) => setDraft({ ...draft, recurrence_end_date: event.target.value })}
                   />
-                  <small id="repeat-help">{t("repeatHelp")}</small>
                 </label>
               </>
             ) : null}

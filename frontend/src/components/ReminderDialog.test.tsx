@@ -47,10 +47,10 @@ describe("reminder dialog", () => {
     await user.click(screen.getByRole("radio", { name: "На день" }));
     await user.click(screen.getByRole("radio", { name: "Со временем" }));
     await user.click(screen.getByRole("checkbox", { name: "Повторить" }));
-    await user.selectOptions(screen.getByRole("combobox", { name: "Период" }), "BIWEEKLY");
-    const repeat = screen.getByText("Число повторений").closest("label")!.querySelector("input")!;
-    await user.clear(repeat);
-    await user.type(repeat, "3");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Период" }), "WEEKLY");
+    const repeatUntil = screen.getByLabelText("Повторять до");
+    expect(repeatUntil).toHaveAttribute("min", "2026-08-25");
+    fireEvent.change(repeatUntil, { target: { value: "2026-09-08" } });
     await user.click(screen.getByRole("checkbox", { name: "Выполнено" }));
 
     const tagInput = screen.getByPlaceholderText("Теги");
@@ -73,11 +73,42 @@ describe("reminder dialog", () => {
       completed: true,
       tag_ids: [],
       repeat: true,
-      recurrence_period: "BIWEEKLY",
-      recurrence_count: 3,
+      recurrence_period: "WEEKLY",
+      recurrence_end_date: "2026-09-08",
     });
+    expect(payload).not.toHaveProperty("recurrence_count");
     expect(payload.due_at).toMatch(/^2026-08-25T/);
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("requires a valid recurrence end date and allows Sunday starts for repeating reminders", async () => {
+    const user = userEvent.setup();
+    const create = vi.spyOn(api, "createReminder").mockResolvedValue({ items: [], warnings: [] });
+    renderWithClient(
+      <ReminderDialog
+        open
+        onOpenChange={vi.fn()}
+        calendars={[ownedCalendar]}
+        reminders={[]}
+        initialDate="2026-08-24"
+        onError={vi.fn()}
+      />,
+    );
+    await user.type(screen.getByRole("textbox"), "Sunday series");
+    await user.click(screen.getByRole("checkbox", { name: "Повторить" }));
+    fireEvent.change(screen.getByLabelText("Повторять до"), { target: { value: "2026-08-23" } });
+    await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Дата окончания должна быть не раньше даты начала.");
+    expect(create).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Дата"), { target: { value: "2026-08-30" } });
+    fireEvent.change(screen.getByLabelText("Повторять до"), { target: { value: "2026-08-31" } });
+    await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      due_date: "2026-08-30",
+      repeat: true,
+      recurrence_end_date: "2026-08-31",
+    })));
   });
 
   it("omits recurrence fields for a non-repeating reminder", async () => {
@@ -169,6 +200,7 @@ describe("reminder dialog", () => {
     renderWithClient(<ReminderDialog open onOpenChange={vi.fn()} calendars={[ownedCalendar]} reminders={[]} initialDate="2026-08-24" onError={vi.fn()} />);
     await user.type(screen.getByRole("textbox"), "Series");
     await user.click(screen.getByRole("checkbox", { name: "Повторить" }));
+    fireEvent.change(screen.getByLabelText("Повторять до"), { target: { value: "2026-08-25" } });
     await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Сохранить" })).toBeEnabled());
     await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));

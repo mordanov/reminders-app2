@@ -34,15 +34,13 @@ Activate a day card's add control to open the reminder dialog.
 - Enter up to 2,000 characters.
 - Add up to 10 tags. Tags are shared within the selected calendar and autocomplete as
   you type.
-- With the end-date dialog rollout, turn on **Repeat**, choose a period, and select an
-  inclusive end date. Supported periods are daily, weekdays, weekly, every two weeks,
-  and monthly. A series can contain up to 1,000 occurrences. Daily repeats include
-  Sundays; weekdays repeat Monday through Friday. Monthly repeats use the same day of
-  the month where possible, or the month's last day otherwise. The end date must
-  include at least the first occurrence.
-
-The current dialog still uses an occurrence count while the end-date interface is being
-rolled out; the API already supports end dates.
+- Turn on **Repeat**, choose a period, and select **Repeat until**. The end date is
+  inclusive, and the series can contain up to 1,000 occurrences. Supported periods are
+  daily, weekdays, weekly, every two weeks, and monthly. Repeating reminders may start
+  on Sunday; daily and weekly series include Sundays, while weekdays include only
+  Monday through Friday (a weekend start advances to Monday). Monthly repeats use the
+  same day of the month where possible, or the month's last day otherwise. The end date
+  must be on or after the first occurrence.
 
 The application warns about an exact duplicate but allows you to confirm it. Open any
 reminder to read long text or edit, complete, move, or delete it. Moving a reminder to

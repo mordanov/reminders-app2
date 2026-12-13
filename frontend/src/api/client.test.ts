@@ -28,6 +28,7 @@ const reminder: Reminder = {
   due_at: null,
   day_order: 0,
   completed: false,
+  recurrence_end_date: null,
   version: 4,
   tag_ids: [],
   created_at: "2026-08-20T00:00:00Z",
@@ -64,22 +65,16 @@ const draft: ReminderCreatePayload = {
 
 describe("HTTP API contract", () => {
   it("requires recurrence fields only for repeating creation payloads", () => {
-    type Base = Omit<ReminderDraft, "repeat" | "recurrence_period" | "recurrence_end_date" | "recurrence_count">;
+    type Base = Omit<ReminderDraft, "repeat" | "recurrence_period" | "recurrence_end_date">;
     type Payload = Base & (
       | { repeat: false; recurrence_period?: never; recurrence_end_date?: never; recurrence_count?: never }
-      | ({ repeat: true; recurrence_period: RecurrencePeriod } & (
-        | { recurrence_end_date: string; recurrence_count?: never }
-        | { recurrence_end_date?: never; recurrence_count: number }
-      ))
+      | { repeat: true; recurrence_period: RecurrencePeriod; recurrence_end_date: string; recurrence_count?: never }
     );
     expectTypeOf<Parameters<typeof httpApi.createReminder>[0]>().toEqualTypeOf<Payload>();
-    type BothBounds = Base & {
-      repeat: true;
-      recurrence_period: RecurrencePeriod;
-      recurrence_end_date: string;
-      recurrence_count: number;
-    };
-    expectTypeOf<BothBounds>().not.toMatchTypeOf<ReminderCreatePayload>();
+    type MissingEndDate = Base & { repeat: true; recurrence_period: RecurrencePeriod };
+    type LegacyCount = Base & { repeat: true; recurrence_period: RecurrencePeriod; recurrence_count: number };
+    expectTypeOf<MissingEndDate>().not.toMatchTypeOf<ReminderCreatePayload>();
+    expectTypeOf<LegacyCount>().not.toMatchTypeOf<ReminderCreatePayload>();
   });
 
   const fetchMock = vi.fn();

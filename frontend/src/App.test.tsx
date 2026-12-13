@@ -7,7 +7,7 @@ import i18n from "./i18n";
 import App from "./App";
 import { api } from "./api/client";
 import { demoApi, resetDemoState } from "./api/demo";
-import { startOfWorkWeek, toDateKey } from "./lib/date";
+import { addDays, startOfWorkWeek, toDateKey } from "./lib/date";
 import { filterWeekReminders, reorderedCategoryIds, visibleCategories } from "./lib/planner";
 import { ApiError } from "./types";
 import {
@@ -161,7 +161,7 @@ describe("planner app", () => {
       tag_ids: [],
       repeat: true,
       recurrence_period: "BIWEEKLY",
-      recurrence_count: 2,
+      recurrence_end_date: toDateKey(addDays(startOfWorkWeek(), 14)),
     });
     vi.spyOn(window, "confirm").mockReturnValue(true);
     const remove = vi.spyOn(api, "deleteReminder");

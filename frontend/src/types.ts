@@ -1,6 +1,6 @@
 export type Locale = "ru" | "en";
 export type ReminderKind = "DAY" | "DATETIME";
-export type RecurrencePeriod = "DAILY" | "WEEKDAYS" | "BIWEEKLY" | "MONTHLY";
+export type RecurrencePeriod = "DAILY" | "WEEKDAYS" | "WEEKLY" | "BIWEEKLY" | "MONTHLY";
 export type ReminderSeriesScope = "single" | "future";
 
 export interface User {
@@ -40,9 +40,10 @@ export interface Reminder {
   day_order: number | null;
   completed: boolean;
   series_id?: string | null;
-  recurrence_period?: RecurrencePeriod | "WEEKLY" | null;
+  recurrence_period?: RecurrencePeriod | null;
   recurrence_index?: number | null;
   recurrence_count?: number | null;
+  recurrence_end_date: string | null;
   version: number;
   tag_ids: string[];
   created_at: string;
@@ -88,16 +89,12 @@ export interface ReminderDraft {
   tag_ids: string[];
   repeat: boolean;
   recurrence_period: RecurrencePeriod | null;
-  recurrence_end_date?: string | null;
-  recurrence_count?: number | null;
+  recurrence_end_date: string | null;
 }
 
-export type ReminderCreatePayload = Omit<ReminderDraft, "repeat" | "recurrence_period" | "recurrence_end_date" | "recurrence_count"> & (
+export type ReminderCreatePayload = Omit<ReminderDraft, "repeat" | "recurrence_period" | "recurrence_end_date"> & (
   | { repeat: false; recurrence_period?: never; recurrence_end_date?: never; recurrence_count?: never }
-  | ({ repeat: true; recurrence_period: RecurrencePeriod } & (
-    | { recurrence_end_date: string; recurrence_count?: never }
-    | { recurrence_end_date?: never; recurrence_count: number }
-  ))
+  | { repeat: true; recurrence_period: RecurrencePeriod; recurrence_end_date: string; recurrence_count?: never }
 );
 
 export interface SearchFilters {

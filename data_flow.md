@@ -4,16 +4,16 @@
 
 ## Recurring reminder creation
 
-**Contract transition:** `ReminderCreate` requires a period and exactly one of end date
-or legacy count for repeats, and forbids recurrence fields for non-repeats. The legacy
-`weekly_count` must always be 1. The API generates end-date and legacy count-based
-series; the demo remains count-based until the frontend follow-up.
+**Contract transition:** The frontend and demo send a period and inclusive end date for
+repeats and omit recurrence fields for non-repeats. `ReminderCreate` also accepts legacy
+count-based requests for compatibility; the legacy `weekly_count` must always be 1. The
+demo derives occurrences through the inclusive end date and enforces the 1,000-row cap.
 
 **Source:** Reminder dialog -> `POST /api/reminders` with `ReminderCreate`.  
 **Sink:** PostgreSQL `reminders` and `reminder_tags` rows plus the HTTP creation result and SSE event.  
 **Transformations:**
-1. Validate calendar access, tags, due shape, repeat flag, period, and inclusive end date or legacy 2–100 count. Non-repeating reminders still reject Sundays.
-2. Generate 1–1000 recurrence dates or local wall-clock times; daily includes Sundays, weekdays skip weekends including the first occurrence, and monthly dates clamp to the last day. Reject an end before the first occurrence and DST gaps.
+1. The dialog validates a period, valid end date, and end date on or after the start; repeating starts may be Sundays, while non-repeating reminders still reject them. The API validates calendar access, tags, due shape, and recurrence bounds (including legacy 2–100 counts).
+2. Generate 1–1000 recurrence dates or local wall-clock times; daily includes Sundays, weekly advances by seven days, weekdays skip weekends including the first occurrence, and monthly dates clamp to the last day. Reject an end before the first occurrence and DST gaps.
 3. Assign one series UUID, recurrence index, derived count, end date, and period to every generated reminder. Legacy count series use the last occurrence date as their end date.
 4. Insert all rows and tags in one transaction and return the created occurrences.
 5. A save-without-closing retains the first returned reminder and its version for later updates; successful dialog saves invalidate week, month, and search caches.
@@ -23,7 +23,7 @@ deleted occurrence if none remain active; timed occurrences use `APP_TIMEZONE`. 
 downgrade removes end-date metadata while retaining the 1–1000 count constraint so
 existing series remain representable.
 
-**Shape at each step:** frontend `ReminderDraft` and `ReminderCreatePayload`; API `ReminderCreate` (period and count or end date only when repeat is enabled); backend `Reminder` rows plus tag IDs; `ReminderCreateResult`.
+**Shape at each step:** frontend `ReminderDraft` and `ReminderCreatePayload` (repeat requests require a period and end date, with no count input); API `ReminderCreate` (period and end date or compatible legacy count only when repeat is enabled); backend `Reminder` rows plus tag IDs; `ReminderCreateResult` with derived count and persisted end date.
 **Source:** `frontend/src/components/ReminderDialog.tsx:79`, `backend/app/api.py:414`.
 
 ## Edit or delete one reminder / future occurrences

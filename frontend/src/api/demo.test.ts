@@ -46,7 +46,7 @@ describe("demo API", () => {
       tag_ids: [],
       repeat: true,
       recurrence_period: "BIWEEKLY",
-      recurrence_count: 2,
+      recurrence_end_date: "2026-09-07",
     });
     expect(dayResult.items).toHaveLength(2);
     const duplicate = await demoApi.createReminder({
@@ -101,7 +101,7 @@ describe("demo API", () => {
       tag_ids: [],
       repeat: true,
       recurrence_period: "DAILY",
-      recurrence_count: 3,
+      recurrence_end_date: "2026-03-30",
     });
 
     await demoApi.updateReminder(
@@ -114,7 +114,97 @@ describe("demo API", () => {
       (await demoApi.search({ text: "DST series" }))
         .sort((left, right) => (left.recurrence_index ?? 0) - (right.recurrence_index ?? 0))
         .map((item) => item.due_date),
-    ).toEqual(["2026-03-30", "2026-04-01", "2026-04-02"]);
+    ).toEqual(["2026-03-30", "2026-03-31", "2026-04-01"]);
+  });
+
+  it("creates daily occurrences through the inclusive end date, including Sunday", async () => {
+    const calendar = (await demoApi.calendars())[0];
+    const created = await demoApi.createReminder({
+      calendar_id: calendar.id,
+      kind: "DAY",
+      text: "Daily inclusive series",
+      due_date: "2026-08-28",
+      due_at: null,
+      completed: false,
+      tag_ids: [],
+      repeat: true,
+      recurrence_period: "DAILY",
+      recurrence_end_date: "2026-08-31",
+    });
+
+    expect(created.items.map((item) => item.due_date)).toEqual([
+      "2026-08-28",
+      "2026-08-29",
+      "2026-08-30",
+      "2026-08-31",
+    ]);
+    expect(created.items.map((item) => item.recurrence_count)).toEqual([4, 4, 4, 4]);
+    expect(created.items.map((item) => item.recurrence_end_date)).toEqual([
+      "2026-08-31",
+      "2026-08-31",
+      "2026-08-31",
+      "2026-08-31",
+    ]);
+  });
+
+  it.each([
+    ["WEEKDAYS", "2026-08-29", "2026-08-31", ["2026-08-31"]],
+    ["MONTHLY", "2026-08-31", "2026-11-01", ["2026-08-31", "2026-09-30", "2026-10-31"]],
+  ] as const)("creates inclusive %s occurrences", async (period, start, end, expected) => {
+    const calendar = (await demoApi.calendars())[0];
+    const created = await demoApi.createReminder({
+      calendar_id: calendar.id,
+      kind: "DAY",
+      text: `${period} inclusive series`,
+      due_date: start,
+      due_at: null,
+      completed: false,
+      tag_ids: [],
+      repeat: true,
+      recurrence_period: period,
+      recurrence_end_date: end,
+    });
+
+    expect(created.items.map((item) => item.due_date)).toEqual(expected);
+  });
+
+  it("generates weekly timed occurrences through the end date at the same local time", async () => {
+    const calendar = (await demoApi.calendars())[0];
+    const created = await demoApi.createReminder({
+      calendar_id: calendar.id,
+      kind: "DATETIME",
+      text: "Weekly timed series",
+      due_date: null,
+      due_at: "2026-03-28T08:00:00Z",
+      completed: false,
+      tag_ids: [],
+      repeat: true,
+      recurrence_period: "WEEKLY",
+      recurrence_end_date: "2026-04-11",
+    });
+
+    expect(created.items.map((item) => item.due_at)).toEqual([
+      "2026-03-28T08:00:00.000Z",
+      "2026-04-04T07:00:00.000Z",
+      "2026-04-11T07:00:00.000Z",
+    ]);
+  });
+
+  it("rejects demo recurrence exceeding 1000 occurrences", async () => {
+    const calendar = (await demoApi.calendars())[0];
+    await expect(demoApi.createReminder({
+      calendar_id: calendar.id,
+      kind: "DAY",
+      text: "Too many occurrences",
+      due_date: "2026-01-01",
+      due_at: null,
+      completed: false,
+      tag_ids: [],
+      repeat: true,
+      recurrence_period: "DAILY",
+      recurrence_end_date: "2029-01-01",
+    })).rejects.toThrow("recurrence exceeds 1000 occurrences");
+    expect(await demoApi.search({ text: "Too many occurrences" })).toEqual([]);
   });
 
   it("supports personal/global categories and floating task lifecycle", async () => {
