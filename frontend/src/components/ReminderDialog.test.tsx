@@ -100,6 +100,37 @@ describe("reminder dialog", () => {
     expect(payload).not.toHaveProperty("recurrence_count");
   });
 
+  it("creates once and keeps the form open when using the disk button", async () => {
+    const user = userEvent.setup();
+    const created = { ...dayReminder, text: "Saved draft", version: 1 };
+    const create = vi.spyOn(api, "createReminder").mockResolvedValue({ items: [created], warnings: [] });
+    const update = vi.spyOn(api, "updateReminder").mockResolvedValue({
+      ...created,
+      text: "Saved draft updated",
+      version: 2,
+    });
+    const onOpenChange = vi.fn();
+    renderWithClient(
+      <ReminderDialog
+        open
+        onOpenChange={onOpenChange}
+        calendars={[ownedCalendar]}
+        reminders={[]}
+        initialDate="2026-08-24"
+        onError={vi.fn()}
+      />,
+    );
+    const text = screen.getByText("Текст напоминания").closest("label")!.querySelector("textarea")!;
+    await user.type(text, "Saved draft");
+    await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    await user.type(text, " updated");
+    await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
   it("requires explicit confirmation before creating a duplicate", async () => {
     const user = userEvent.setup();
     vi.spyOn(api, "createReminder").mockResolvedValue({ items: [], warnings: ["duplicate"] });
