@@ -56,6 +56,20 @@ function uid(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+let fallbackTabIdCounter = 0;
+
+function notebookTabId(): string {
+  const randomUUID = globalThis.crypto?.randomUUID;
+  if (typeof randomUUID === "function") return randomUUID.call(globalThis.crypto);
+  fallbackTabIdCounter += 1;
+  const suffix = fallbackTabIdCounter.toString(16).padStart(12, "0").slice(-12);
+  return `00000000-0000-4000-8000-${suffix}`;
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
+}
+
 function calendarDayNumber(value: string): number {
   const [year, month, day] = value.split("-").map(Number);
   return Date.UTC(year, month - 1, day) / 86_400_000;
@@ -69,7 +83,7 @@ function normalizeNotebookTabs(tabs: NotebookTab[]): NotebookTab[] {
   if (
     new Set(ordered.map((tab) => tab.id)).size !== ordered.length ||
     ordered.some((tab, position) =>
-      typeof tab.id !== "string" || !tab.id ||
+      typeof tab.id !== "string" || !isUuid(tab.id) ||
       typeof tab.title !== "string" || tab.title.length < 1 || tab.title.length > 100 ||
       typeof tab.content !== "string" ||
       !Number.isInteger(tab.position) || tab.position !== position
@@ -254,7 +268,7 @@ function load(): DemoState {
       : item);
     loaded.notebooks = (loaded.notebooks ?? []).map((notebook) => ({
       ...notebook,
-      tabs: notebook.tabs ?? [{ id: uid("tab"), title: "Страница 1", content: notebook.content, position: 0 }],
+      tabs: notebook.tabs ?? [{ id: notebookTabId(), title: "Страница 1", content: notebook.content, position: 0 }],
     }));
     return loaded;
   } catch {
@@ -604,7 +618,7 @@ export const demoApi = {
       owner_id: user.id,
       title,
       content: "",
-      tabs: [{ id: uid("tab"), title: "Страница 1", content: "", position: 0 }],
+      tabs: [{ id: notebookTabId(), title: "Страница 1", content: "", position: 0 }],
       position: (state.notebooks ?? []).length,
       version: 1,
       created_at: new Date().toISOString(),

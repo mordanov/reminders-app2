@@ -39,7 +39,9 @@ occurrence.
 **Initial:** created with one default tab at version 1
 
 **Transitions:**
-- version N -> version N+1 on a valid notebook PATCH, guarded by matching the submitted version; stale versions receive 409 and do not update notebook data
+- version N -> version N+1 on a valid notebook PATCH, guarded by matching the submitted
+  version and, for tab replacement, 1–20 unique UUID IDs with contiguous zero-based positions;
+  stale versions receive 409 and do not update notebook data
 - a tab-list PATCH atomically replaces all tabs and mirrors the first tab's content into the legacy content field
 - a content-only PATCH updates both legacy content and the first tab while preserving the other tabs
 

@@ -39,19 +39,26 @@ describe("demo API", () => {
     const notebook = await demoApi.createNotebook("Notes");
     expect(notebook.tabs).toHaveLength(1);
     expect(notebook.tabs[0]).toMatchObject({ title: "Страница 1", content: "", position: 0 });
+    expect(notebook.tabs[0].id).toMatch(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i);
 
     const tabs = [
-      { id: "second", title: "Second", content: "Two", position: 1 },
-      { id: "first", title: "First", content: "One", position: 0 },
+      { id: "00000000-0000-4000-8000-000000000002", title: "Second", content: "Two", position: 1 },
+      { id: "00000000-0000-4000-8000-000000000001", title: "First", content: "One", position: 0 },
     ];
     const updated = await demoApi.updateNotebook(notebook, { title: "Updated", tabs });
     expect(updated).toMatchObject({ title: "Updated", content: "One", version: notebook.version + 1 });
-    expect(updated.tabs.map((tab) => tab.id)).toEqual(["first", "second"]);
+    expect(updated.tabs.map((tab) => tab.id)).toEqual([
+      "00000000-0000-4000-8000-000000000001",
+      "00000000-0000-4000-8000-000000000002",
+    ]);
 
     const legacy = await demoApi.updateNotebook(updated, { content: "Legacy" });
     expect(legacy).toMatchObject({ content: "Legacy", version: updated.version + 1 });
     expect(legacy.tabs.map((tab) => tab.content)).toEqual(["Legacy", "Two"]);
 
+    await expect(demoApi.updateNotebook(legacy, {
+      tabs: [{ ...legacy.tabs[0], id: "not-a-uuid" }],
+    })).rejects.toMatchObject({ status: 422 });
     await expect(demoApi.updateNotebook(notebook, { title: "Stale" })).rejects.toMatchObject({ status: 409 });
     await expect(demoApi.updateNotebook(legacy, {
       title: "Invalid partial change",
@@ -59,6 +66,18 @@ describe("demo API", () => {
     })).rejects.toMatchObject({ status: 422 });
     const unchanged = await demoApi.updateNotebook(legacy, { content: "Still valid" });
     expect(unchanged.title).toBe("Updated");
+  });
+
+  it("uses deterministic UUIDs when crypto.randomUUID is unavailable", async () => {
+    vi.stubGlobal("crypto", {});
+    try {
+      const first = await demoApi.createNotebook("First");
+      const second = await demoApi.createNotebook("Second");
+      expect(first.tabs[0].id).toBe("00000000-0000-4000-8000-000000000001");
+      expect(second.tabs[0].id).toBe("00000000-0000-4000-8000-000000000002");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("creates, finds, updates, reorders, and deletes both reminder kinds", async () => {

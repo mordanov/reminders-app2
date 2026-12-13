@@ -7,12 +7,14 @@
 Migration 0011 adds non-null JSON tabs and backfills each existing notebook with one
 UUID-identified tab containing its prior `content`; the migration leaves `content` intact.
 The ORM stores tabs on the notebook row, and notebook list/create/update responses include
-the ordered tab list. PATCH validates 1–20 tabs, unique IDs, and contiguous zero-based
-positions, replaces the full list, and mirrors tab 0 content into the legacy `content` field
-in the same version-checked transaction. A legacy content-only PATCH also updates tab 0 so
-both representations stay synchronized. Demo storage follows the same initialization,
-replacement, compatibility, and version-increment rules; older demo records are hydrated
-with one tab from their existing content.
+the ordered tab list. PATCH validates 1–20 tabs, unique UUID IDs, and contiguous
+zero-based positions, replaces the full list, and mirrors tab 0 content into the legacy
+`content` field in the same version-checked transaction. A legacy content-only PATCH also
+updates tab 0 so both representations stay synchronized. Demo storage follows the same initialization,
+UUID validation, replacement, compatibility, and version-increment rules; older demo records
+are hydrated with one tab from their existing content. Migration 0011 must deploy in the same
+release as the tab-aware ORM/API; a migration-only rollout is unsupported because legacy
+content-only writes would leave the backfilled tab content stale.
 
 ## Timed interval contract rollout
 
