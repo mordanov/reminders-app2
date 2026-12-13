@@ -993,12 +993,9 @@ select:disabled {
   position: relative;
   z-index: 2;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(220px, 1fr));
   gap: 10px;
-}
-
-.week-grid > .day-column:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
+  overflow-x: auto;
 }
 
 .day-column {
@@ -2067,6 +2064,30 @@ select:disabled {
   }
 }
 
+@media (min-width: 761px) {
+  .week-grid .day-column {
+    padding: 52px 10px 17px;
+  }
+
+  .week-grid .day-column__header {
+    width: calc(100% - 12px);
+  }
+
+  .week-grid .reminder-card {
+    grid-template-columns: 29px 29px minmax(0, 1fr);
+  }
+
+  .week-grid .reminder-card > .task-actions {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .week-grid .keyboard-moves {
+    max-width: none;
+  }
+}
+
 @media (max-width: 760px) {
   .topbar {
     flex-wrap: wrap;
@@ -2108,6 +2129,7 @@ select:disabled {
 
   .week-grid {
     grid-template-columns: 1fr;
+    overflow-x: visible;
   }
 
   .day-column {

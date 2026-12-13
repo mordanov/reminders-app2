@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import i18n from "../i18n";
+import { readFileSync } from "node:fs";
 import { WeekPlanner } from "./WeekPlanner";
 import {
   buildWeekColumns,
@@ -21,6 +22,15 @@ import {
 describe("weekly planner", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("ru");
+  });
+
+  it("lays out seven scrollable day columns and stacks them on mobile", () => {
+    const styles = readFileSync("src/styles.css", "utf8");
+    const desktopGrid = styles.match(/\.week-grid\s*\{([^}]*)\}/)?.[1];
+    expect(desktopGrid).toMatch(/grid-template-columns:\s*repeat\(7,\s*minmax\(\d+px,\s*1fr\)\)/);
+    expect(desktopGrid).toMatch(/overflow-x:\s*auto/);
+    expect(styles).not.toMatch(/\.week-grid\s*>\s*\.day-column:last-child:nth-child\(odd\)/);
+    expect(styles).toMatch(/@media\s*\(max-width:\s*760px\)[\s\S]*?\.week-grid\s*\{[^}]*grid-template-columns:\s*1fr/);
   });
 
   it("builds, serializes, drags, and keyboard-moves day boards", () => {
