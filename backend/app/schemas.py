@@ -270,6 +270,13 @@ class NotebookUpdate(BaseModel):
     version: int = Field(ge=1)
     title: str | None = Field(default=None, min_length=1, max_length=200)
     content: str | None = None
+    tabs: list[NotebookTabIn] | None = Field(default=None, min_length=1, max_length=20)
+
+    @model_validator(mode="after")
+    def validate_tabs(self) -> NotebookUpdate:
+        if self.tabs is not None:
+            NotebookTabsIn(tabs=self.tabs)
+        return self
 
 
 class NotebookOut(APIModel):
@@ -277,6 +284,7 @@ class NotebookOut(APIModel):
     owner_id: uuid.UUID
     title: str
     content: str
+    tabs: list[NotebookTabOut]
     position: int
     version: int
     created_at: datetime

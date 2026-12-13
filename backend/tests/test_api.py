@@ -1424,3 +1424,33 @@ async def test_notebook_tabs_reject_invalid_updates(
     )
 
     assert response.status_code == 422, response.text
+
+
+async def test_notebook_updates_normalize_tabs_and_keep_legacy_content_in_sync(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    notebook = await create_notebook(client, alice_headers)
+    tabs = [notebook_tab(1), notebook_tab(0)]
+
+    updated = await client.patch(
+        f"/api/notebooks/{notebook['id']}",
+        headers=alice_headers,
+        json={"version": notebook["version"], "tabs": tabs},
+    )
+
+    assert updated.status_code == 200, updated.text
+    stored_tabs = updated.json()["tabs"]
+    assert [tab["position"] for tab in stored_tabs] == [0, 1]
+    assert stored_tabs[0]["id"] == tabs[1]["id"]
+    assert updated.json()["content"] == tabs[1]["content"]
+
+    legacy_update = await client.patch(
+        f"/api/notebooks/{notebook['id']}",
+        headers=alice_headers,
+        json={"version": updated.json()["version"], "content": "<p>Legacy</p>"},
+    )
+
+    assert legacy_update.status_code == 200, legacy_update.text
+    assert legacy_update.json()["content"] == "<p>Legacy</p>"
+    assert legacy_update.json()["tabs"][0]["content"] == "<p>Legacy</p>"
+    assert legacy_update.json()["tabs"][1] == stored_tabs[1]

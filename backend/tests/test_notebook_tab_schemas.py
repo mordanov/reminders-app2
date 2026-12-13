@@ -39,12 +39,14 @@ def test_notebook_tabs_reject_invalid_contracts(tabs: list[dict[str, object]]) -
         schemas.NotebookTabsIn(tabs=tabs)
 
 
-async def test_existing_notebook_api_remains_content_only(client, alice_headers) -> None:
+async def test_existing_notebook_content_updates_remain_compatible(client, alice_headers) -> None:
     created = await client.post("/api/notebooks", headers=alice_headers, json={"title": "Notes"})
     assert created.status_code == 201, created.text
     notebook = created.json()
     assert notebook["content"] == ""
-    assert "tabs" not in notebook
+    assert notebook["tabs"] == [
+        {"id": notebook["tabs"][0]["id"], "title": "Страница 1", "content": "", "position": 0}
+    ]
 
     updated = await client.patch(
         f"/api/notebooks/{notebook['id']}",
@@ -53,9 +55,9 @@ async def test_existing_notebook_api_remains_content_only(client, alice_headers)
     )
     assert updated.status_code == 200, updated.text
     assert updated.json()["content"] == "<p>Notes</p>"
-    assert "tabs" not in updated.json()
+    assert updated.json()["tabs"][0]["content"] == "<p>Notes</p>"
 
     listed = await client.get("/api/notebooks", headers=alice_headers)
     assert listed.status_code == 200, listed.text
     assert listed.json()[0]["content"] == "<p>Notes</p>"
-    assert "tabs" not in listed.json()[0]
+    assert listed.json()[0]["tabs"][0]["content"] == "<p>Notes</p>"

@@ -156,7 +156,7 @@ Expected: `content` remains intact and `tabs` is removed on downgrade.
 - Modify: `frontend/src/api/client.ts`
 - Modify: `frontend/src/api/demo.ts`
 
-- [ ] **Step 1: Initialize one tab on create**
+- [x] **Step 1: Initialize one tab on create**
 
 ```py
 tabs=[{
@@ -167,7 +167,7 @@ tabs=[{
 }]
 ```
 
-- [ ] **Step 2: Update tabs atomically**
+- [x] **Step 2: Update tabs atomically**
 
 When `payload.tabs` is present:
 
@@ -178,11 +178,11 @@ notebook.content = notebook.tabs[0]["content"]
 
 Keep title update and tabs update in the same versioned PATCH transaction.
 
-- [ ] **Step 3: Update demo API**
+- [x] **Step 3: Update demo API**
 
 Mirror one-tab initialization, full-tab replacement, and version increments.
 
-- [ ] **Step 4: Run backend tests**
+- [x] **Step 4: Run backend tests**
 
 Run: `cd backend && pytest tests/test_api.py -k notebook -q`
 Expected: PASS.

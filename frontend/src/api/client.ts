@@ -8,6 +8,7 @@ import type {
   HabitTracker,
   MonthData,
   Notebook,
+  NotebookUpdate,
   Preferences,
   Reminder,
   ReminderCreatePayload,
@@ -90,7 +91,7 @@ export interface ApiClient {
   reorderFloating(ids: string[], versions: Record<string, number>): Promise<FloatingTask[]>;
   notebooks(): Promise<Notebook[]>;
   createNotebook(title: string): Promise<Notebook>;
-  updateNotebook(notebook: Notebook, payload: { title?: string; content?: string }): Promise<Notebook>;
+  updateNotebook(notebook: Notebook, payload: NotebookUpdate): Promise<Notebook>;
   deleteNotebook(notebook: Pick<Notebook, "id" | "version">): Promise<void>;
   month(yearMonth: string, calendarIds: string[]): Promise<MonthData>;
   weekNote(weekStart: string): Promise<WeekNote>;
@@ -180,7 +181,7 @@ export const httpApi: ApiClient = {
   notebooks: (): Promise<Notebook[]> => request("/notebooks"),
   createNotebook: (title: string): Promise<Notebook> =>
     request("/notebooks", { method: "POST", ...body({ title }) }),
-  updateNotebook: (notebook: Notebook, payload: { title?: string; content?: string }): Promise<Notebook> =>
+  updateNotebook: (notebook: Notebook, payload: NotebookUpdate): Promise<Notebook> =>
     request(`/notebooks/${notebook.id}`, { method: "PATCH", ...body({ ...payload, version: notebook.version }) }),
   deleteNotebook: (notebook): Promise<void> =>
     request(`/notebooks/${notebook.id}?version=${notebook.version}`, { method: "DELETE" }),

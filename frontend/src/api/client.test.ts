@@ -131,7 +131,11 @@ describe("HTTP API contract", () => {
     await httpApi.reorderFloating([floating.id], { [floating.id]: floating.version });
     await httpApi.notebooks();
     await httpApi.createNotebook("My Notebook");
-    await httpApi.updateNotebook(notebook, { title: "Updated", content: "<p>hi</p>" });
+    await httpApi.updateNotebook(notebook, {
+      title: "Updated",
+      content: "<p>hi</p>",
+      tabs: notebook.tabs,
+    });
     await httpApi.deleteNotebook(notebook);
     await httpApi.month("2026-09", [calendar.id]);
     await httpApi.weekNote("2026-09-01");
@@ -152,6 +156,11 @@ describe("HTTP API contract", () => {
     expect(calls).toContainEqual(["/api/months/2026-09?calendar_ids=calendar-1", "GET", undefined]);
     expect(calls).toContainEqual(["/api/week-notes/2026-09-01", "GET", undefined]);
     expect(calls).toContainEqual(["/api/week-notes/2026-09-01", "PUT", JSON.stringify({ content: "Test note" })]);
+    expect(calls).toContainEqual([
+      "/api/notebooks/notebook-1",
+      "PATCH",
+      JSON.stringify({ title: "Updated", content: "<p>hi</p>", tabs: notebook.tabs, version: notebook.version }),
+    ]);
   });
 
   it("does not turn an empty calendar selection into backend 'all calendars'", async () => {

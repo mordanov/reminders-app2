@@ -1205,6 +1205,14 @@ async def create_notebook(
         owner_id=user.id,
         title=payload.title.strip(),
         content="",
+        tabs=[
+            {
+                "id": str(uuid.uuid4()),
+                "title": "Страница 1",
+                "content": "",
+                "position": 0,
+            }
+        ],
         position=int(maximum if maximum is not None else -1) + 1,
     )
     session.add(notebook)
@@ -1236,8 +1244,18 @@ async def update_notebook(
         raise HTTPException(status.HTTP_409_CONFLICT, "stale notebook version")
     if payload.title is not None:
         notebook.title = payload.title.strip()
-    if payload.content is not None:
+    if payload.tabs is not None:
+        notebook.tabs = [
+            tab.model_dump(mode="json")
+            for tab in sorted(payload.tabs, key=lambda tab: tab.position)
+        ]
+        notebook.content = str(notebook.tabs[0]["content"])
+    elif payload.content is not None:
         notebook.content = payload.content
+        notebook.tabs = [
+            {**tab, "content": payload.content} if position == 0 else tab
+            for position, tab in enumerate(notebook.tabs)
+        ]
     notebook.version += 1
     await audit(session, user, "notebook.update", "notebook", notebook.id)
     await session.commit()

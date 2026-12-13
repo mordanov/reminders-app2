@@ -2,14 +2,17 @@
 
 > Where data originates, how it transforms, and where it ends up.
 
-## Notebook tab contract staging
+## Notebook tabs
 
-The frontend declares `Notebook.tabs` and the backend defines standalone tab and validated
-tab-list schemas. Migration 0011 adds non-null JSON tabs and backfills each existing notebook
-with one stable-UUID tab containing its prior `content`. The migration leaves `content` intact.
-Notebook endpoints, demo storage, and ORM rows still exchange `content` only until later API
-and model rollout. Deploy migration 0011 only with the tab-aware API/model release; a
-migration-only deployment would let legacy content writes leave the backfilled tabs stale.
+Migration 0011 adds non-null JSON tabs and backfills each existing notebook with one
+UUID-identified tab containing its prior `content`; the migration leaves `content` intact.
+The ORM stores tabs on the notebook row, and notebook list/create/update responses include
+the ordered tab list. PATCH validates 1–20 tabs, unique IDs, and contiguous zero-based
+positions, replaces the full list, and mirrors tab 0 content into the legacy `content` field
+in the same version-checked transaction. A legacy content-only PATCH also updates tab 0 so
+both representations stay synchronized. Demo storage follows the same initialization,
+replacement, compatibility, and version-increment rules; older demo records are hydrated
+with one tab from their existing content.
 
 ## Timed interval contract rollout
 

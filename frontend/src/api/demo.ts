@@ -10,6 +10,8 @@ import type {
   Locale,
   MonthData,
   Notebook,
+  NotebookTab,
+  NotebookUpdate,
   Preferences,
   Reminder,
   ReminderCreatePayload,
@@ -57,6 +59,25 @@ function uid(prefix: string): string {
 function calendarDayNumber(value: string): number {
   const [year, month, day] = value.split("-").map(Number);
   return Date.UTC(year, month - 1, day) / 86_400_000;
+}
+
+function normalizeNotebookTabs(tabs: NotebookTab[]): NotebookTab[] {
+  if (!Array.isArray(tabs) || tabs.length < 1 || tabs.length > 20) {
+    throw new ApiError(422, "notebook must contain between 1 and 20 tabs");
+  }
+  const ordered = [...tabs].sort((left, right) => left.position - right.position);
+  if (
+    new Set(ordered.map((tab) => tab.id)).size !== ordered.length ||
+    ordered.some((tab, position) =>
+      typeof tab.id !== "string" || !tab.id ||
+      typeof tab.title !== "string" || tab.title.length < 1 || tab.title.length > 100 ||
+      typeof tab.content !== "string" ||
+      !Number.isInteger(tab.position) || tab.position !== position
+    )
+  ) {
+    throw new ApiError(422, "notebook tabs require unique IDs, valid titles, and contiguous positions");
+  }
+  return ordered;
 }
 
 function validateInterval(start: string | null | undefined, end: string | null | undefined): void {
@@ -231,6 +252,10 @@ function load(): DemoState {
     loaded.reminders = loaded.reminders.map((item) => item.kind === "DATETIME" && item.due_at && !item.ends_at
       ? { ...item, ends_at: new Date(new Date(item.due_at).getTime() + 3_600_000).toISOString() }
       : item);
+    loaded.notebooks = (loaded.notebooks ?? []).map((notebook) => ({
+      ...notebook,
+      tabs: notebook.tabs ?? [{ id: uid("tab"), title: "Страница 1", content: notebook.content, position: 0 }],
+    }));
     return loaded;
   } catch {
     return initialState();
@@ -248,6 +273,7 @@ export function resetDemoState(): void {
   state.floating = fresh.floating;
   state.tags = fresh.tags;
   state.shares = fresh.shares;
+  state.notebooks = fresh.notebooks;
   save();
 }
 
@@ -578,6 +604,7 @@ export const demoApi = {
       owner_id: user.id,
       title,
       content: "",
+      tabs: [{ id: uid("tab"), title: "Страница 1", content: "", position: 0 }],
       position: (state.notebooks ?? []).length,
       version: 1,
       created_at: new Date().toISOString(),
@@ -587,11 +614,19 @@ export const demoApi = {
     save();
     return clone(notebook);
   },
-  async updateNotebook(notebook: Notebook, payload: { title?: string; content?: string }): Promise<Notebook> {
+  async updateNotebook(notebook: Notebook, payload: NotebookUpdate): Promise<Notebook> {
     const item = (state.notebooks ?? []).find((n) => n.id === notebook.id);
     if (!item) throw new Error("notebook not found");
+    if (item.version !== notebook.version) throw new ApiError(409, "stale notebook version");
+    const tabs = payload.tabs === undefined ? undefined : normalizeNotebookTabs(payload.tabs);
     if (payload.title !== undefined) item.title = payload.title;
-    if (payload.content !== undefined) item.content = payload.content;
+    if (tabs !== undefined) {
+      item.tabs = tabs;
+      item.content = item.tabs[0].content;
+    } else if (payload.content !== undefined) {
+      item.content = payload.content;
+      item.tabs[0].content = payload.content;
+    }
     item.version += 1;
     item.updated_at = new Date().toISOString();
     save();

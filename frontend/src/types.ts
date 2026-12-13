@@ -112,8 +112,14 @@ export interface NotebookTab {
   position: number;
 }
 
-export interface Notebook {
+export type NotebookUpdate = {
+  title?: string;
+  content?: string;
   tabs?: NotebookTab[];
+};
+
+export interface Notebook {
+  tabs: NotebookTab[];
   id: string;
   owner_id: string;
   title: string;

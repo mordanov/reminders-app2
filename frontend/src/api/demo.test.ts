@@ -35,6 +35,32 @@ describe("demo API", () => {
     expect(await demoApi.calendars()).toHaveLength(original.length);
   });
 
+  it("creates notebooks with a tab and synchronizes tab and legacy content updates", async () => {
+    const notebook = await demoApi.createNotebook("Notes");
+    expect(notebook.tabs).toHaveLength(1);
+    expect(notebook.tabs[0]).toMatchObject({ title: "Страница 1", content: "", position: 0 });
+
+    const tabs = [
+      { id: "second", title: "Second", content: "Two", position: 1 },
+      { id: "first", title: "First", content: "One", position: 0 },
+    ];
+    const updated = await demoApi.updateNotebook(notebook, { title: "Updated", tabs });
+    expect(updated).toMatchObject({ title: "Updated", content: "One", version: notebook.version + 1 });
+    expect(updated.tabs.map((tab) => tab.id)).toEqual(["first", "second"]);
+
+    const legacy = await demoApi.updateNotebook(updated, { content: "Legacy" });
+    expect(legacy).toMatchObject({ content: "Legacy", version: updated.version + 1 });
+    expect(legacy.tabs.map((tab) => tab.content)).toEqual(["Legacy", "Two"]);
+
+    await expect(demoApi.updateNotebook(notebook, { title: "Stale" })).rejects.toMatchObject({ status: 409 });
+    await expect(demoApi.updateNotebook(legacy, {
+      title: "Invalid partial change",
+      tabs: [legacy.tabs[0], { ...legacy.tabs[1], id: legacy.tabs[0].id }],
+    })).rejects.toMatchObject({ status: 422 });
+    const unchanged = await demoApi.updateNotebook(legacy, { content: "Still valid" });
+    expect(unchanged.title).toBe("Updated");
+  });
+
   it("creates, finds, updates, reorders, and deletes both reminder kinds", async () => {
     const calendars = await demoApi.calendars();
     const calendarId = calendars[0].id;

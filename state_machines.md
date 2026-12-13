@@ -33,6 +33,18 @@ occurrence.
 
 **Source:** `backend/app/api.py:414`, `backend/app/api.py:500`, `backend/app/api.py:615`.
 
+## Notebook edit
+
+**States:** persisted at version N, persisted at version N+1
+**Initial:** created with one default tab at version 1
+
+**Transitions:**
+- version N -> version N+1 on a valid notebook PATCH, guarded by matching the submitted version; stale versions receive 409 and do not update notebook data
+- a tab-list PATCH atomically replaces all tabs and mirrors the first tab's content into the legacy content field
+- a content-only PATCH updates both legacy content and the first tab while preserving the other tabs
+
+**Source:** `backend/app/api.py:1195`, `backend/app/api.py:1225`.
+
 ## Reminder dialog save session
 
 **States:** fresh create, editing a reminder, closed
