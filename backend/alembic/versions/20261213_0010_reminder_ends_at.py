@@ -32,7 +32,7 @@ def upgrade() -> None:
         batch_op.create_check_constraint(
             op.f(CONSTRAINT),
             "(kind = 'DAY' AND ends_at IS NULL) OR "
-            "(kind = 'DATETIME' AND (ends_at IS NULL OR ends_at > due_at))",
+            "(kind = 'DATETIME' AND ends_at IS NOT NULL AND ends_at > due_at)",
         )
 
 

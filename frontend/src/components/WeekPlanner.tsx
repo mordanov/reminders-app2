@@ -80,6 +80,7 @@ function TaskCard({
   onKeyboardMove: (reminder: Reminder, direction: "up" | "down" | "previous" | "next") => void;
 }) {
   const { t } = useTranslation();
+  const calendarTextColor = calendar?.text_color || (calendar ? contrastColor(calendar.color) : undefined);
   const sortable = useSortable({ id: reminder.id, disabled: reminder.kind !== "DAY" });
   const cardStyle = {
     transform: CSS.Transform.toString(sortable.transform),
@@ -134,7 +135,7 @@ function TaskCard({
             {calendar ? (
               <span
                 className="calendar-badge"
-                style={{ backgroundColor: calendar.color, color: calendar.text_color }}
+                style={{ backgroundColor: calendar.color, color: calendarTextColor }}
                 title={t("calendarDetails", { name: calendar.name, type: calendar.is_owner ? t("owned") : t("shared") })}
               >
                 {calendar.name}
@@ -150,7 +151,7 @@ function TaskCard({
           role="img"
           aria-label={t("calendarDetails", { name: calendar.name, type: calendar.is_owner ? t("owned") : t("shared") })}
           title={calendar.name}
-          style={{ backgroundColor: calendar.color, color: calendar.text_color }}
+          style={{ backgroundColor: calendar.color, color: calendarTextColor }}
         >
           <span>{calendar.name}</span>
         </span>

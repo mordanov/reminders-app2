@@ -409,42 +409,6 @@ async def test_datetime_later_occurrence_uses_existing_overlap_fold(
     ]
 
 
-async def test_datetime_update_repairs_previously_missing_end(
-    client: AsyncClient, alice_headers: dict[str, str], session_factory
-) -> None:
-    from sqlalchemy import update
-
-    from app.models import Reminder
-
-    calendar = await create_calendar(client, alice_headers)
-    created = await client.post(
-        "/api/reminders",
-        headers=alice_headers,
-        json={
-            "calendar_id": calendar["id"],
-            "kind": "DATETIME",
-            "text": "legacy timed",
-            "due_at": "2026-08-25T09:00:00Z",
-            "ends_at": "2026-08-25T10:00:00Z",
-        },
-    )
-    item = created.json()["items"][0]
-    async with session_factory() as session:
-        await session.execute(update(Reminder).values(ends_at=None))
-        await session.commit()
-    response = await client.patch(
-        f"/api/reminders/{item['id']}",
-        headers=alice_headers,
-        json={
-            "version": item["version"],
-            "due_at": "2026-08-25T11:00:00Z",
-            "ends_at": "2026-08-25T12:30:00Z",
-        },
-    )
-    assert response.status_code == 200, response.text
-    assert utc_instant(response.json()["ends_at"]) == datetime(2026, 8, 25, 12, 30, tzinfo=UTC)
-
-
 async def test_auth_calendar_preferences_and_sharing(
     client: AsyncClient, alice_headers: dict[str, str], bob_headers: dict[str, str]
 ) -> None:

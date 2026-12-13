@@ -1,4 +1,4 @@
-import { APP_TIME_ZONE, addDays, localDateTimeValue, parseDate, reminderDateKey, toDateKey, zonedDateTimeToIso } from "../lib/date";
+import { APP_TIME_ZONE, addDays, contrastColor, localDateTimeValue, parseDate, reminderDateKey, toDateKey, zonedDateTimeToIso } from "../lib/date";
 import { recurrenceDatesThrough } from "../lib/recurrence";
 import { ApiError } from "../types";
 import type {
@@ -172,7 +172,7 @@ function initialState(): DemoState {
         owner_id: user.id,
         name: "Работа",
         color: "#556B58",
-        text_color: "#FFFFFF",
+        text_color: contrastColor("#556B58"),
         version: 1,
         is_owner: true,
       },
@@ -181,7 +181,7 @@ function initialState(): DemoState {
         owner_id: user.id,
         name: "Личное",
         color: "#925B35",
-        text_color: "#FFFFFF",
+        text_color: contrastColor("#925B35"),
         version: 1,
         is_owner: true,
       },
@@ -190,7 +190,7 @@ function initialState(): DemoState {
         owner_id: "user-alex",
         name: "Семейный",
         color: "#6F6288",
-        text_color: "#FFFFFF",
+        text_color: contrastColor("#6F6288"),
         version: 1,
         is_owner: false,
       },
@@ -284,7 +284,7 @@ export const demoApi = {
       owner_id: user.id,
       name: payload.name,
       color: payload.color,
-      text_color: "#FFFFFF",
+      text_color: contrastColor(payload.color),
       version: 1,
       is_owner: true,
     };
@@ -294,7 +294,12 @@ export const demoApi = {
   },
   async updateCalendar(calendar: Calendar, payload: Pick<Calendar, "name" | "color">): Promise<Calendar> {
     const index = state.calendars.findIndex((item) => item.id === calendar.id);
-    state.calendars[index] = { ...state.calendars[index], ...payload, version: state.calendars[index].version + 1 };
+    state.calendars[index] = {
+      ...state.calendars[index],
+      ...payload,
+      text_color: contrastColor(payload.color),
+      version: state.calendars[index].version + 1,
+    };
     save();
     return clone(state.calendars[index]);
   },

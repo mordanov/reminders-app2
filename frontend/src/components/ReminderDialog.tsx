@@ -25,6 +25,12 @@ interface ReminderDialogProps {
   onError: (error: unknown) => void;
 }
 
+function dateTimeToIso(value: string, originalIso?: string | null): string {
+  return originalIso && localDateTimeValue(originalIso) === value
+    ? originalIso
+    : zonedDateTimeToIso(value);
+}
+
 function initialDraft(calendarId: string, date: string, reminder?: Reminder): ReminderDraft {
   return {
     calendar_id: reminder?.calendar_id ?? calendarId,
@@ -104,8 +110,8 @@ export function ReminderDialog({
         calendar_id: value.calendar_id,
         kind: value.kind,
         text: value.text,
-        due_at: value.kind === "DATETIME" && value.due_at ? zonedDateTimeToIso(value.due_at) : null,
-        ends_at: value.kind === "DATETIME" && value.ends_at ? zonedDateTimeToIso(value.ends_at) : null,
+        due_at: value.kind === "DATETIME" && value.due_at ? dateTimeToIso(value.due_at, effectiveReminder?.due_at) : null,
+        ends_at: value.kind === "DATETIME" && value.ends_at ? dateTimeToIso(value.ends_at, effectiveReminder?.ends_at) : null,
         due_date: value.kind === "DAY" ? value.due_date : null,
         completed: value.completed,
         tag_ids: value.tag_ids,
@@ -139,10 +145,10 @@ export function ReminderDialog({
         completed: value.completed,
         due_date: value.kind === "DAY" ? value.due_date : null,
         due_at: value.kind === "DATETIME" && value.due_at
-          ? zonedDateTimeToIso(value.due_at)
+          ? dateTimeToIso(value.due_at, effectiveReminder?.due_at)
           : null,
         ends_at: value.kind === "DATETIME" && value.ends_at
-          ? zonedDateTimeToIso(value.ends_at)
+          ? dateTimeToIso(value.ends_at, effectiveReminder?.ends_at)
           : null,
         tag_ids:
           value.calendar_id !== effectiveReminder?.calendar_id && value.tag_ids.length === 0
@@ -194,8 +200,8 @@ export function ReminderDialog({
       let start: number;
       let end: number;
       try {
-        start = Date.parse(zonedDateTimeToIso(draft.due_at));
-        end = Date.parse(zonedDateTimeToIso(draft.ends_at));
+        start = Date.parse(dateTimeToIso(draft.due_at, effectiveReminder?.due_at));
+        end = Date.parse(dateTimeToIso(draft.ends_at, effectiveReminder?.ends_at));
       } catch {
         setError(t("invalidDateTime"));
         return;

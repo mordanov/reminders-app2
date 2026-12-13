@@ -16,8 +16,13 @@ describe("demo API", () => {
     expect((await demoApi.preferences()).locale).toBe("ru");
 
     const original = await demoApi.calendars();
-    const created = await demoApi.createCalendar({ name: "Travel", color: "#37667A" });
-    expect(await demoApi.updateCalendar(created, { name: "Trips", color: "#556B58" })).toMatchObject({ name: "Trips", version: 2 });
+    const created = await demoApi.createCalendar({ name: "Travel", color: "#FFFF00" });
+    expect(created.text_color).toBe("#000000");
+    expect(await demoApi.updateCalendar(created, { name: "Trips", color: "#FFFFFF" })).toMatchObject({
+      name: "Trips",
+      version: 2,
+      text_color: "#000000",
+    });
     expect(await demoApi.shares(created.id)).toEqual([]);
     const share = await demoApi.addShare(created.id, "maria");
     expect((await demoApi.shares(created.id))[0].user.username).toBe("maria");

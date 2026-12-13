@@ -145,7 +145,7 @@ class Reminder(Base, TimestampMixin, SoftDeleteMixin):
         ),
         CheckConstraint(
             "(kind = 'DAY' AND ends_at IS NULL) OR "
-            "(kind = 'DATETIME' AND (ends_at IS NULL OR ends_at > due_at))",
+            "(kind = 'DATETIME' AND ends_at IS NOT NULL AND ends_at > due_at)",
             name="reminder_interval_shape",
         ),
         CheckConstraint(

@@ -83,6 +83,16 @@ describe("weekly planner", () => {
     expect(moveDayByKeyboard(weekend, sunday, "next")).toBeNull();
   });
 
+  it("uses calendar text color or contrast fallback for the vertical rail", () => {
+    const lightCalendar = { ...ownedCalendar, color: "#FFFF00", text_color: "" };
+    const { container } = render(
+      <WeekPlanner week="2026-08-24" reminders={[dayReminder]} calendars={[lightCalendar]} tags={[]} locale="en"
+        onCreate={vi.fn()} onEdit={vi.fn()} onToggle={vi.fn()} onDelete={vi.fn()} onReorder={vi.fn()} />,
+    );
+    const rail = container.querySelector(".task-calendar-rail");
+    expect((rail as HTMLElement).style.color).toBe("rgb(0, 0, 0)");
+  });
+
   it("orders timed cards by their start time", () => {
     const later = { ...timedReminder, id: "later", text: "Later meeting", due_at: "2026-08-25T11:00:00Z", ends_at: "2026-08-25T12:00:00Z" };
     const earlier = { ...timedReminder, id: "earlier", text: "Earlier meeting", due_at: "2026-08-25T08:00:00Z", ends_at: "2026-08-25T09:00:00Z" };

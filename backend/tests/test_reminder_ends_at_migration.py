@@ -12,7 +12,7 @@ from alembic.operations import Operations
 from app.db import Base
 
 
-def test_ends_at_migration_backfills_and_enforces_nullable_intervals() -> None:
+def test_ends_at_migration_backfills_and_requires_timed_ends() -> None:
     path = Path(__file__).parents[1] / "alembic/versions/20261213_0010_reminder_ends_at.py"
     spec = importlib.util.spec_from_file_location("ends_at_migration", path)
     assert spec and spec.loader
@@ -47,19 +47,21 @@ def test_ends_at_migration_backfills_and_enforces_nullable_intervals() -> None:
         assert datetime.fromisoformat(rows[0].ends_at) == datetime(2026, 8, 25, 0, 30, 45, 123456)
         assert rows[1].ends_at == rows[0].ends_at
         assert rows[2].ends_at is None
-        conn.execute(
-            sa.text(
-                "INSERT INTO reminders (id, kind, due_at) "
-                "VALUES (4, 'DATETIME', '2026-08-24 10:00:00')"
-            )
-        )
         for statement in (
+            "UPDATE reminders SET ends_at = NULL WHERE id = 1",
             "UPDATE reminders SET ends_at = due_at WHERE id = 1",
             "UPDATE reminders SET ends_at = '2026-08-24 20:00:00' WHERE id = 1",
             "UPDATE reminders SET ends_at = '2026-08-24 20:00:00' WHERE id = 3",
         ):
             with pytest.raises(sa.exc.IntegrityError), conn.begin_nested():
                 conn.execute(sa.text(statement))
+        with pytest.raises(sa.exc.IntegrityError), conn.begin_nested():
+            conn.execute(
+                sa.text(
+                    "INSERT INTO reminders (id, kind, due_at) "
+                    "VALUES (4, 'DATETIME', '2026-08-24 10:00:00')"
+                )
+            )
         with Operations.context(
             MigrationContext.configure(conn, opts={"target_metadata": Base.metadata})
         ):

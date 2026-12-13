@@ -434,12 +434,42 @@ describe("reminder dialog", () => {
       expect.objectContaining({
         text: "Updated",
         due_date: null,
-        due_at: "2026-08-25T09:30:00.000Z",
-        ends_at: "2026-08-25T10:30:00.000Z",
+        due_at: timedReminder.due_at,
+        ends_at: timedReminder.ends_at,
       }),
       "single",
     ));
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("preserves original UTC instants for an unchanged interval in a daylight-saving overlap", async () => {
+    const user = userEvent.setup();
+    const overlapReminder = {
+      ...timedReminder,
+      due_date: null,
+      due_at: "2026-10-25T00:30:00Z",
+      ends_at: "2026-10-25T01:30:00Z",
+    };
+    const update = vi.spyOn(api, "updateReminder").mockResolvedValue({ ...overlapReminder, version: 2 });
+    renderWithClient(
+      <ReminderDialog
+        open
+        onOpenChange={vi.fn()}
+        calendars={[ownedCalendar]}
+        reminders={[overlapReminder]}
+        initialDate="2026-10-25"
+        reminder={overlapReminder}
+        onError={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText("Дата и время начала")).toHaveValue("2026-10-25T02:30");
+    expect(screen.getByLabelText(/Время окончания/)).toHaveValue("2026-10-25T02:30");
+    await user.click(screen.getByRole("button", { name: "Сохранить" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(
+      overlapReminder,
+      expect.objectContaining({ due_at: overlapReminder.due_at, ends_at: overlapReminder.ends_at }),
+      "single",
+    ));
   });
 
   it("rejects timed intervals whose end is not later than the start", async () => {
