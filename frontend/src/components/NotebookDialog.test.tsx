@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import "../i18n";
-import type { Notebook } from "../types";
+import { ApiError, type Notebook } from "../types";
 import { NotebookDialog } from "./NotebookDialog";
 
 // vi.hoisted runs before imports so mockEditor is available in vi.mock factory
@@ -32,7 +33,7 @@ const { mockEditor, onUpdateRef } = vi.hoisted(() => {
     isActive: vi.fn(() => false),
     getAttributes: vi.fn(() => ({} as Record<string, string>)),
     chain: vi.fn(() => mockChain),
-    commands: { setContent: vi.fn() },
+    commands: { setContent: vi.fn<(content: string) => void>() },
     getHTML: vi.fn(() => "<p></p>"),
   };
 
@@ -61,6 +62,10 @@ const testNotebook: Notebook = {
   created_at: "2026-09-05T00:00:00Z",
   updated_at: "2026-09-05T00:00:00Z",
 };
+
+const firstTab = { id: "00000000-0000-0000-0000-000000000101", title: "Ideas", content: "<p>First</p>", position: 0 };
+const secondTab = { id: "00000000-0000-0000-0000-000000000102", title: "Links", content: "<p>Second</p>", position: 1 };
+const notebookWithTabs: Notebook = { ...testNotebook, content: firstTab.content, tabs: [firstTab, secondTab] };
 
 function renderDialog(
   overrides: {
@@ -97,6 +102,7 @@ describe("NotebookDialog", () => {
     mockEditor.isActive.mockReturnValue(false);
     mockEditor.getAttributes.mockReturnValue({});
     mockEditor.getHTML.mockReturnValue("<p></p>");
+    mockEditor.commands.setContent.mockImplementation((content) => { mockEditor.getHTML.mockReturnValue(content); });
   });
 
   it("renders the notebook title", () => {
@@ -285,14 +291,105 @@ describe("NotebookDialog", () => {
     vi.useFakeTimers();
     const updateSpy = vi
       .spyOn(api, "updateNotebook")
-      .mockResolvedValue({ ...testNotebook, content: "<p>new content</p>", version: 2 });
+      .mockResolvedValue({ ...testNotebook, tabs: [{ ...testNotebook.tabs[0], content: "<p>new content</p>" }], version: 2 });
     renderDialog();
     mockEditor.getHTML.mockReturnValue("<p>new content</p>");
     onUpdateRef.current?.({ editor: mockEditor });
     vi.advanceTimersByTime(800);
     vi.useRealTimers();
     await waitFor(() =>
-      expect(updateSpy).toHaveBeenCalledWith(testNotebook, { content: "<p>new content</p>" }),
+      expect(updateSpy).toHaveBeenCalledWith(testNotebook, {
+        tabs: [{ ...testNotebook.tabs[0], content: "<p>new content</p>" }],
+      }),
     );
+  });
+
+  it("renders an ordered horizontal tablist with the first tab selected", () => {
+    renderDialog({ notebook: notebookWithTabs });
+    expect(screen.getByRole("tablist")).not.toHaveAttribute("aria-orientation", "vertical");
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Ideas", "Links"]);
+    expect(screen.getByRole("tab", { name: "Ideas" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Links" })).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("adds a tab and selects it", async () => {
+    const user = userEvent.setup();
+    renderDialog({ notebook: notebookWithTabs });
+    await user.click(screen.getByRole("button", { name: "Добавить вкладку" }));
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs).toHaveLength(3);
+    expect(tabs[2]).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Ideas" })).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("switches to the selected tab's editor content", async () => {
+    const user = userEvent.setup();
+    renderDialog({ notebook: notebookWithTabs });
+    mockEditor.commands.setContent.mockClear();
+    await user.click(screen.getByRole("tab", { name: "Links" }));
+    expect(screen.getByRole("tab", { name: "Links" })).toHaveAttribute("aria-selected", "true");
+    expect(mockEditor.commands.setContent).toHaveBeenCalledWith(secondTab.content);
+  });
+
+  it("renames a tab", async () => {
+    const user = userEvent.setup();
+    renderDialog({ notebook: notebookWithTabs });
+    await user.click(screen.getAllByRole("button", { name: /переименовать вкладку/i })[0]);
+    const input = screen.getByRole("textbox");
+    await user.clear(input);
+    await user.type(input, "Projects{Enter}");
+    expect(screen.getByRole("tab", { name: "Projects" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Ideas" })).not.toBeInTheDocument();
+  });
+
+  it("deletes a non-last tab and selects its neighbor", async () => {
+    const user = userEvent.setup();
+    renderDialog({ notebook: notebookWithTabs });
+    await user.click(screen.getAllByRole("button", { name: /удалить вкладку/i })[0]);
+    expect(screen.queryByRole("tab", { name: "Ideas" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("tab")).toHaveLength(1);
+    expect(screen.getByRole("tab", { name: "Links" })).toHaveAttribute("aria-selected", "true");
+    expect(mockEditor.commands.setContent).toHaveBeenCalledWith(secondTab.content);
+  });
+
+  it("does not offer an enabled delete action for the last tab", () => {
+    renderDialog({ notebook: { ...notebookWithTabs, tabs: [firstTab] } });
+    expect(screen.getByRole("tab", { name: "Ideas" })).toBeInTheDocument();
+    for (const button of screen.queryAllByRole("button", { name: /удалить вкладку/i })) {
+      expect(button).toBeDisabled();
+    }
+  });
+
+  it("autosaves the complete ordered tabs with only the active content updated", async () => {
+    const user = userEvent.setup();
+    const updateSpy = vi.spyOn(api, "updateNotebook").mockResolvedValue(notebookWithTabs);
+    renderDialog({ notebook: notebookWithTabs });
+    await user.click(screen.getByRole("tab", { name: "Links" }));
+    mockEditor.getHTML.mockReturnValue("<p>Edited links</p>");
+    act(() => { onUpdateRef.current?.({ editor: mockEditor }); });
+    await waitFor(() => expect(updateSpy).toHaveBeenCalledWith(notebookWithTabs, {
+      tabs: [firstTab, { ...secondTab, content: "<p>Edited links</p>" }],
+    }), { timeout: 2000 });
+  });
+
+  it("reports a stale save without dropping local tabs or their content", async () => {
+    const user = userEvent.setup();
+    const conflict = new ApiError(409, "stale notebook version");
+    const updateSpy = vi.spyOn(api, "updateNotebook").mockRejectedValue(conflict);
+    const { onError } = renderDialog({ notebook: notebookWithTabs });
+    await user.click(screen.getByRole("button", { name: "Добавить вкладку" }));
+    const addedTab = screen.getAllByRole("tab")[2];
+    const addedTitle = addedTab.textContent;
+    mockEditor.getHTML.mockReturnValue("<p>Unsaved draft</p>");
+    act(() => { onUpdateRef.current?.({ editor: mockEditor }); });
+    await waitFor(() => expect(onError).toHaveBeenCalledWith(conflict), { timeout: 2000 });
+    expect(updateSpy).toHaveBeenCalledWith(notebookWithTabs, {
+      tabs: [firstTab, secondTab, expect.objectContaining({ title: addedTitle, content: "<p>Unsaved draft</p>", position: 2 })],
+    });
+    expect(screen.getAllByRole("tab")).toHaveLength(3);
+    expect(screen.getByRole("tab", { name: addedTitle ?? "" })).toHaveAttribute("aria-selected", "true");
+    await user.click(screen.getByRole("tab", { name: "Ideas" }));
+    await user.click(screen.getByRole("tab", { name: addedTitle ?? "" }));
+    expect(mockEditor.commands.setContent).toHaveBeenLastCalledWith("<p>Unsaved draft</p>");
   });
 });
