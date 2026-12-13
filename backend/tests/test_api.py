@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -43,7 +43,11 @@ async def test_timed_reminder_persists_supplied_end_on_create_and_update(
     updated = await client.patch(
         f"/api/reminders/{item['id']}",
         headers=alice_headers,
-        json={"version": item["version"], "ends_at": "2026-08-25T11:30:00Z"},
+        json={
+            "version": item["version"],
+            "due_at": "2026-08-25T09:00:00Z",
+            "ends_at": "2026-08-25T11:30:00Z",
+        },
     )
     assert updated.status_code == 200, updated.text
     item = updated.json()
@@ -62,13 +66,190 @@ async def test_timed_reminder_persists_supplied_end_on_create_and_update(
         tzinfo=None
     ) == datetime(2026, 8, 25, 11, 30)
 
-    cleared = await client.patch(
+
+async def test_datetime_create_requires_actionable_end_time(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    calendar = await create_calendar(client, alice_headers)
+    response = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DATETIME",
+            "text": "missing end",
+            "due_at": "2026-08-25T10:00:00+02:00",
+        },
+    )
+    assert response.status_code == 422, response.text
+    detail = str(response.json()["detail"]).lower()
+    assert "end" in detail and ("requir" in detail or "after" in detail)
+
+
+@pytest.mark.parametrize("ends_at", ["2026-08-25T10:00:00+02:00", "2026-08-25T09:00:00+02:00"])
+async def test_datetime_create_rejects_end_not_after_start(
+    client: AsyncClient, alice_headers: dict[str, str], ends_at: str
+) -> None:
+    calendar = await create_calendar(client, alice_headers)
+    response = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DATETIME",
+            "text": "invalid interval",
+            "due_at": "2026-08-25T10:00:00+02:00",
+            "ends_at": ends_at,
+        },
+    )
+    assert response.status_code == 422, response.text
+
+
+async def test_datetime_create_normalizes_valid_interval(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    calendar = await create_calendar(client, alice_headers)
+    response = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DATETIME",
+            "text": "valid interval",
+            "due_at": "2026-08-25T10:00:00+02:00",
+            "ends_at": "2026-08-25T11:00:00+02:00",
+        },
+    )
+    assert response.status_code == 201, response.text
+    item = response.json()["items"][0]
+    assert item["ends_at"].endswith("Z")
+    assert datetime.fromisoformat(item["ends_at"]) == datetime.fromisoformat(
+        "2026-08-25T09:00:00+00:00"
+    )
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"due_at": "2026-08-25T09:30:00Z"},
+        {"ends_at": "2026-08-25T12:00:00Z"},
+        {"ends_at": None},
+        {"due_at": "2026-08-25T12:00:00Z", "ends_at": "2026-08-25T12:00:00Z"},
+        {"due_at": "2026-08-25T12:00:00Z", "ends_at": "2026-08-25T11:00:00Z"},
+    ],
+)
+async def test_datetime_update_rejects_unpaired_or_invalid_interval(
+    client: AsyncClient, alice_headers: dict[str, str], fields: dict[str, str | None]
+) -> None:
+    calendar = await create_calendar(client, alice_headers)
+    created = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DATETIME",
+            "text": "update interval",
+            "due_at": "2026-08-25T09:00:00Z",
+            "ends_at": "2026-08-25T10:00:00Z",
+        },
+    )
+    assert created.status_code == 201, created.text
+    item = created.json()["items"][0]
+    response = await client.patch(
         f"/api/reminders/{item['id']}",
         headers=alice_headers,
-        json={"version": unchanged.json()["version"], "ends_at": None},
+        json={"version": item["version"], **fields},
     )
-    assert cleared.status_code == 200, cleared.text
-    assert cleared.json()["ends_at"] is None
+    assert response.status_code == 422, response.text
+
+
+async def test_datetime_update_accepts_both_times(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    calendar = await create_calendar(client, alice_headers)
+    created = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DATETIME",
+            "text": "update both",
+            "due_at": "2026-08-25T09:00:00Z",
+            "ends_at": "2026-08-25T10:00:00Z",
+        },
+    )
+    assert created.status_code == 201, created.text
+    item = created.json()["items"][0]
+    response = await client.patch(
+        f"/api/reminders/{item['id']}",
+        headers=alice_headers,
+        json={
+            "version": item["version"],
+            "due_at": "2026-08-25T12:00:00Z",
+            "ends_at": "2026-08-25T13:30:00Z",
+        },
+    )
+    assert response.status_code == 200, response.text
+    updated = response.json()
+    assert datetime.fromisoformat(updated["due_at"]).replace(tzinfo=None) == datetime(
+        2026, 8, 25, 12
+    )
+    assert datetime.fromisoformat(updated["ends_at"]).replace(tzinfo=None) == datetime(
+        2026, 8, 25, 13, 30
+    )
+
+
+async def test_datetime_future_series_shifts_intervals_without_changing_earlier_items(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    calendar = await create_calendar(client, alice_headers)
+    # An interval longer than the series lets the current implementation reach the update.
+    created = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DATETIME",
+            "text": "weekly interval",
+            "due_at": "2026-08-25T09:00:00Z",
+            "ends_at": "2026-09-09T10:00:00Z",
+            "repeat": True,
+            "recurrence_period": "WEEKLY",
+            "recurrence_count": 3,
+        },
+    )
+    assert created.status_code == 201, created.text
+    items = created.json()["items"]
+    assert len(items) == 3
+    selected = items[1]
+    response = await client.patch(
+        f"/api/reminders/{selected['id']}?scope=future",
+        headers=alice_headers,
+        json={
+            "version": selected["version"],
+            "due_at": "2026-09-01T10:30:00Z",
+            "ends_at": "2026-09-16T11:30:00Z",
+        },
+    )
+    assert response.status_code == 200, response.text
+    found = await client.get(
+        f"/api/search?calendar_id={calendar['id']}&text=weekly+interval", headers=alice_headers
+    )
+    assert found.status_code == 200, found.text
+    by_id = {item["id"]: item for item in found.json()}
+    assert set(by_id) == {item["id"] for item in items}
+    expected = [
+        (datetime(2026, 8, 25, 9), datetime(2026, 9, 9, 10)),
+        (datetime(2026, 9, 1, 10, 30), datetime(2026, 9, 16, 11, 30)),
+        (datetime(2026, 9, 8, 10, 30), datetime(2026, 9, 23, 11, 30)),
+    ]
+    for original, (start, end) in zip(items, expected, strict=True):
+        actual = by_id[original["id"]]
+        actual_start = datetime.fromisoformat(actual["due_at"]).replace(tzinfo=None)
+        actual_end = datetime.fromisoformat(actual["ends_at"]).replace(tzinfo=None)
+        assert actual_start == start
+        assert actual_end == end
+        assert actual_end - actual_start == timedelta(days=15, hours=1)
 
 
 async def test_auth_calendar_preferences_and_sharing(
