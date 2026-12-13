@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import i18n from "../i18n";
 import { api } from "../api/client";
+import { ApiError } from "../types";
 import { dayReminder, focusTag, ownedCalendar, sharedCalendar, timedReminder } from "../test/fixtures";
 import { renderWithClient } from "../test/render";
 import { ReminderDialog } from "./ReminderDialog";
@@ -136,6 +138,128 @@ describe("reminder dialog", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Сохранить без закрытия" })).toBeEnabled());
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
     expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the latest version for repeated saves and closes on the primary action", async () => {
+    const user = userEvent.setup();
+    const created = { ...dayReminder, text: "Draft", version: 1 };
+    const updated = { ...created, text: "Draft revised", version: 2 };
+    vi.spyOn(api, "createReminder").mockResolvedValue({ items: [created], warnings: [] });
+    const update = vi.spyOn(api, "updateReminder").mockResolvedValueOnce(updated).mockResolvedValueOnce({ ...updated, version: 3 });
+    const onOpenChange = vi.fn();
+    renderWithClient(<ReminderDialog open onOpenChange={onOpenChange} calendars={[ownedCalendar]} reminders={[]} initialDate="2026-08-24" onError={vi.fn()} />);
+    await user.type(screen.getByRole("textbox"), "Draft");
+    await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Сохранить" })).toBeEnabled());
+    await user.type(screen.getByRole("textbox"), " revised");
+    await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(created, expect.objectContaining({ text: "Draft revised" }), "single"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Сохранить" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Сохранить" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(updated, expect.anything(), "single"));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it.each([true, false])("updates a newly created series with confirmed scope %s", async (future) => {
+    const user = userEvent.setup();
+    const series = { ...dayReminder, text: "Series", series_id: "series-1", version: 1 };
+    vi.spyOn(api, "createReminder").mockResolvedValue({ items: [series], warnings: [] });
+    const update = vi.spyOn(api, "updateReminder").mockResolvedValue({ ...series, version: 2 });
+    vi.spyOn(window, "confirm").mockReturnValue(future);
+    renderWithClient(<ReminderDialog open onOpenChange={vi.fn()} calendars={[ownedCalendar]} reminders={[]} initialDate="2026-08-24" onError={vi.fn()} />);
+    await user.type(screen.getByRole("textbox"), "Series");
+    await user.click(screen.getByRole("checkbox", { name: "Повторить" }));
+    await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Сохранить" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(series, expect.anything(), future ? "future" : "single"));
+  });
+
+  it("retains the disk action when confirming a duplicate", async () => {
+    const user = userEvent.setup();
+    const create = vi.spyOn(api, "createReminder").mockResolvedValue({ items: [dayReminder], warnings: [] });
+    const onOpenChange = vi.fn();
+    renderWithClient(<ReminderDialog open onOpenChange={onOpenChange} calendars={[ownedCalendar]} reminders={[dayReminder]} initialDate="2026-08-24" onError={vi.fn()} />);
+    await user.type(screen.getByRole("textbox"), dayReminder.text);
+    await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
+    await user.click(screen.getByRole("button", { name: "Создать дубликат" }));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Сохранить" })).toBeEnabled());
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+
+  it("shows API details and falls back to a generic error while notifying the parent", async () => {
+    const user = userEvent.setup();
+    const apiError = new ApiError(422, "failed", "Backend detail");
+    const genericError = new Error("offline");
+    vi.spyOn(api, "createReminder").mockRejectedValueOnce(apiError).mockRejectedValueOnce(genericError);
+    const onError = vi.fn();
+    renderWithClient(<ReminderDialog open onOpenChange={vi.fn()} calendars={[ownedCalendar]} reminders={[]} initialDate="2026-08-24" onError={onError} />);
+    await user.type(screen.getByRole("textbox"), "Draft");
+    await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Backend detail");
+    expect(onError).toHaveBeenCalledWith(apiError);
+    await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Не удалось выполнить действие"));
+    expect(onError).toHaveBeenCalledWith(genericError);
+  });
+
+  it("validates disk saves and invalidates reminder caches after a successful save", async () => {
+    const user = userEvent.setup();
+    const create = vi.spyOn(api, "createReminder").mockResolvedValue({ items: [dayReminder], warnings: [] });
+    const { client } = renderWithClient(<ReminderDialog open onOpenChange={vi.fn()} calendars={[ownedCalendar]} reminders={[]} initialDate="2026-08-24" onError={vi.fn()} />);
+    for (const key of ["week", "month", "search"]) client.setQueryData([key], []);
+    await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Введите текст.");
+    expect(create).not.toHaveBeenCalled();
+    await user.type(screen.getByRole("textbox"), "Draft");
+    await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Сохранить" })).toBeEnabled());
+    for (const key of ["week", "month", "search"]) expect(client.getQueryState([key])?.isInvalidated).toBe(true);
+  });
+
+  it("shows update errors while retaining the dialog", async () => {
+    const user = userEvent.setup();
+    const error = new ApiError(409, "conflict", "Version conflict");
+    vi.spyOn(api, "updateReminder").mockRejectedValue(error);
+    const onError = vi.fn();
+    const onOpenChange = vi.fn();
+    renderWithClient(<ReminderDialog open onOpenChange={onOpenChange} calendars={[ownedCalendar]} reminders={[dayReminder]} initialDate="2026-08-24" reminder={dayReminder} onError={onError} />);
+    await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Version conflict");
+    expect(onError).toHaveBeenCalledWith(error);
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+
+  it("keeps the saved identity if available calendars change while open", async () => {
+    const user = userEvent.setup();
+    const create = vi.spyOn(api, "createReminder").mockResolvedValue({ items: [dayReminder], warnings: [] });
+    const update = vi.spyOn(api, "updateReminder").mockResolvedValue({ ...dayReminder, version: 2 });
+    const props = { onOpenChange: vi.fn(), reminders: [], initialDate: "2026-08-24", onError: vi.fn() };
+    const { client, rerender } = renderWithClient(<ReminderDialog {...props} open calendars={[ownedCalendar, sharedCalendar]} />);
+    await user.type(screen.getByRole("textbox"), "Draft");
+    await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Сохранить" })).toBeEnabled());
+    rerender(<QueryClientProvider client={client}><ReminderDialog {...props} open calendars={[sharedCalendar, ownedCalendar]} /></QueryClientProvider>);
+    expect(screen.getByRole("textbox")).toHaveValue("Draft");
+    await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(dayReminder, expect.anything(), "single"));
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts a fresh create after the dialog is closed and reopened", async () => {
+    const user = userEvent.setup();
+    const create = vi.spyOn(api, "createReminder").mockResolvedValue({ items: [dayReminder], warnings: [] });
+    const props = { onOpenChange: vi.fn(), calendars: [ownedCalendar], reminders: [], initialDate: "2026-08-24", onError: vi.fn() };
+    const { client, rerender } = renderWithClient(<ReminderDialog {...props} open />);
+    await user.type(screen.getByRole("textbox"), "Draft");
+    await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Сохранить" })).toBeEnabled());
+    rerender(<QueryClientProvider client={client}><ReminderDialog {...props} open={false} /></QueryClientProvider>);
+    rerender(<QueryClientProvider client={client}><ReminderDialog {...props} open /></QueryClientProvider>);
+    await user.type(screen.getByRole("textbox"), "New draft");
+    await user.click(screen.getByRole("button", { name: "Создать" }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
   });
 
   it("requires explicit confirmation before creating a duplicate", async () => {

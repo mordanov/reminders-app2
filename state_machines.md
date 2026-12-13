@@ -26,3 +26,16 @@
 - any active state -> fully deleted when no active occurrences remain
 
 **Source:** `backend/app/api.py:414`, `backend/app/api.py:500`, `backend/app/api.py:615`.
+
+## Reminder dialog save session
+
+**States:** fresh create, editing a reminder, closed
+
+**Initial:** fresh create or editing a supplied reminder
+**Transitions:**
+- fresh create -> editing a reminder on successful save-without-closing, retaining the first returned occurrence and version
+- editing a reminder -> editing a reminder on successful save-without-closing, retaining the returned version; series updates prompt for single or future scope
+- fresh create or editing a reminder -> closed on successful primary save or dismissal
+- closed -> fresh create or editing a supplied reminder when reopened, clearing the locally retained reminder
+
+**Source:** `frontend/src/components/ReminderDialog.tsx`.

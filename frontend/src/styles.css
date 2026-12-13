@@ -1687,6 +1687,10 @@ select:disabled {
   padding-top: 6px;
 }
 
+.reminder-save-keep-open {
+  margin-right: auto;
+}
+
 .tag-picker {
   position: relative;
 }
