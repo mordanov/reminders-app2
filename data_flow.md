@@ -6,21 +6,19 @@
 
 **Contract transition:** `ReminderCreate` requires a period and exactly one of end date
 or legacy count for repeats, and forbids recurrence fields for non-repeats. The legacy
-`weekly_count` must always be 1. The API and demo reject end-date generation until
-the generator and migration are implemented;
-legacy count-based creation remains operational. End-date output and ORM persistence
-are deferred to that follow-up.
+`weekly_count` must always be 1. The API generates end-date and legacy count-based
+series; the demo remains count-based until the frontend follow-up.
 
 **Source:** Reminder dialog -> `POST /api/reminders` with `ReminderCreate`.  
 **Sink:** PostgreSQL `reminders` and `reminder_tags` rows plus the HTTP creation result and SSE event.  
 **Transformations:**
-1. Validate calendar access, tags, due shape, workday, repeat flag, period, and 2-100 occurrence count.
-2. Generate one recurrence date or wall-clock time per index; monthly dates clamp to the last day and Sunday occurrences move to Monday.
-3. Assign one series UUID, recurrence index, recurrence count, and period to every generated reminder.
+1. Validate calendar access, tags, due shape, repeat flag, period, and inclusive end date or legacy 2–100 count. Non-repeating reminders still reject Sundays.
+2. Generate up to 1000 recurrence dates or local wall-clock times; daily includes Sundays, weekdays skip weekends after the first occurrence, and monthly dates clamp to the last day. Reject DST gaps.
+3. Assign one series UUID, recurrence index, derived count, end date, and period to every generated reminder. Legacy count series use the last occurrence date as their end date.
 4. Insert all rows and tags in one transaction and return the created occurrences.
 5. A save-without-closing retains the first returned reminder and its version for later updates; successful dialog saves invalidate week, month, and search caches.
 
-**Shape at each step:** frontend `ReminderDraft` and `ReminderCreatePayload`; API `ReminderCreate` (period and count or end date only when repeat is enabled); backend `Reminder` rows plus tag IDs; `ReminderCreateResult`. The transformations above describe the currently supported count-based implementation.
+**Shape at each step:** frontend `ReminderDraft` and `ReminderCreatePayload`; API `ReminderCreate` (period and count or end date only when repeat is enabled); backend `Reminder` rows plus tag IDs; `ReminderCreateResult`.
 **Source:** `frontend/src/components/ReminderDialog.tsx:79`, `backend/app/api.py:414`.
 
 ## Edit or delete one reminder / future occurrences

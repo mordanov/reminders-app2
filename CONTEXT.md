@@ -13,8 +13,8 @@ _Avoid_: copy, event
 **Recurrence series**:
 A group of reminders created together from one repeat request. Every occurrence has
 the same non-null `series_id`, a stable zero-based `recurrence_index`, recurrence period,
-and total occurrence count. Use this term instead of "copies" when an operation must
-address several related reminders.
+total occurrence count, and inclusive recurrence end date. Use this term instead of
+"copies" when an operation must address several related reminders.
 _Avoid_: copies, duplicated reminders
 <!-- source: backend/app/models.py:169 -->
 
@@ -33,10 +33,9 @@ _Avoid_: schedule, repeat text
 
 **Recurrence end date**:
 The final calendar date on which an occurrence may be created. It is inclusive, applies
-to the selected recurrence period, and is intended to replace the user-entered
-occurrence count. During the staged rollout, the create schema also accepts legacy
-count-based repeats, but not a count and end date together; generation still requires
-a count until the end-date migration.
+to the selected recurrence period, and is persisted on every occurrence. The server
+derives the count (1–1000) from this date. During the staged rollout, the create schema
+also accepts legacy count-based repeats, but not a count and end date together.
 The alternate `weekly_count` input is restricted to its default of 1.
 _Avoid_: repeat count, until date, number of repetitions
 

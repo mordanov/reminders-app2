@@ -77,13 +77,16 @@ def validate_workday(value: date) -> None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Sunday is not supported")
 
 
-def normalize_due_at(value: datetime, timezone_name: str) -> datetime:
+def normalize_due_at(
+    value: datetime, timezone_name: str, *, allow_sunday: bool = False
+) -> datetime:
     if value.tzinfo is None or value.utcoffset() is None:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "due_at must include an explicit UTC offset"
         )
     local = value.astimezone(ZoneInfo(timezone_name))
-    validate_workday(local.date())
+    if not allow_sunday:
+        validate_workday(local.date())
     return value.astimezone(UTC)
 
 
@@ -122,23 +125,39 @@ def recurrence_due_date(value: date, period: RecurrencePeriod, occurrence: int) 
             if result.weekday() < 5:
                 remaining -= 1
     else:
-        result = value
-        remaining = occurrence
-        while remaining:
-            result += timedelta(days=1)
-            if result.weekday() != 6:
-                remaining -= 1
-    if result.weekday() == 6:
-        result += timedelta(days=1)
-    validate_workday(result)
+        result = value + timedelta(days=occurrence)
     return result
+
+
+MAX_RECURRENCE_OCCURRENCES = 1000
+
+
+def recurrence_dates_through(start: date, period: RecurrencePeriod, end: date) -> list[date]:
+    if end < start:
+        raise HTTPException(422, "recurrence end must not precede due date")
+    dates: list[date] = []
+    for index in range(MAX_RECURRENCE_OCCURRENCES + 1):
+        try:
+            candidate = recurrence_due_date(start, period, index)
+        except OverflowError, ValueError:
+            return dates
+        if candidate > end:
+            return dates
+        if index == MAX_RECURRENCE_OCCURRENCES:
+            raise HTTPException(422, "recurrence exceeds 1000 occurrences")
+        dates.append(candidate)
+    return dates
 
 
 def recurrence_due_at(
     value: datetime, period: RecurrencePeriod, occurrence: int, timezone_name: str
 ) -> datetime:
     zone = ZoneInfo(timezone_name)
-    base_wall_clock = normalize_due_at(value, timezone_name).astimezone(zone).replace(tzinfo=None)
+    base_wall_clock = (
+        normalize_due_at(value, timezone_name, allow_sunday=True)
+        .astimezone(zone)
+        .replace(tzinfo=None)
+    )
     due_date = recurrence_due_date(base_wall_clock.date(), period, occurrence)
     wall_clock = datetime.combine(due_date, base_wall_clock.time())
     result = wall_clock.replace(tzinfo=zone).astimezone(UTC)
@@ -148,7 +167,6 @@ def recurrence_due_at(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "recurring copy falls in a daylight-saving time gap",
         )
-    validate_workday(round_trip.date())
     return result
 
 

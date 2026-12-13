@@ -287,6 +287,8 @@ async def test_recurrence_rejects_exactly_1001_occurrences(
     )
     assert response.status_code == 422
     assert response.json()["detail"] == "recurrence exceeds 1000 occurrences"
+    found = await client.get("/api/search?text=over-limit%20repeat", headers=alice_headers)
+    assert found.json() == []
 
 
 async def test_recurrence_timed_end_date_preserves_wall_clock_across_dst(
@@ -323,7 +325,7 @@ async def test_recurring_series_periods_and_future_changes(
 ) -> None:
     calendar = await create_calendar(client, alice_headers)
     cases = [
-        ("DAILY", "2026-08-29", ["2026-08-29", "2026-08-31", "2026-09-01"]),
+        ("DAILY", "2026-08-29", ["2026-08-29", "2026-08-30", "2026-08-31"]),
         ("WEEKDAYS", "2026-08-28", ["2026-08-28", "2026-08-31", "2026-09-01"]),
         ("BIWEEKLY", "2026-08-24", ["2026-08-24", "2026-09-07", "2026-09-21"]),
         ("MONTHLY", "2026-01-31", ["2026-01-31", "2026-02-28", "2026-03-31"]),
@@ -349,6 +351,8 @@ async def test_recurring_series_periods_and_future_changes(
         assert [item["due_date"] for item in items] == expected_dates
         assert len({item["series_id"] for item in items}) == 1
         assert [item["recurrence_index"] for item in items] == [0, 1, 2]
+        assert all(item["recurrence_count"] == 3 for item in items)
+        assert all(item["recurrence_end_date"] == expected_dates[-1] for item in items)
         series_ids.append(items[0]["series_id"])
 
     invalid = await client.post(
@@ -735,3 +739,82 @@ async def test_validation_and_conflict_responses(
             json={"ids": ["00000000-0000-0000-0000-000000000001"]},
         )
     ).status_code == 422
+
+
+async def test_recurrence_metadata_and_single_occurrence(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    calendar = await create_calendar(client, alice_headers, "Single occurrence")
+    payload = {
+        "calendar_id": calendar["id"],
+        "kind": "DAY",
+        "text": "single repeat",
+        "due_date": "2026-08-24",
+        "repeat": True,
+        "recurrence_period": "WEEKLY",
+        "recurrence_end_date": "2026-08-25",
+    }
+    response = await client.post("/api/reminders", headers=alice_headers, json=payload)
+    assert response.status_code == 201, response.text
+    item = response.json()["items"][0]
+    assert item["recurrence_end_date"] == "2026-08-25"
+    assert item["recurrence_count"] == 1
+    assert item["series_id"] is not None
+    found = await client.get("/api/search?text=single%20repeat", headers=alice_headers)
+    assert found.json()[0]["recurrence_end_date"] == "2026-08-25"
+
+
+async def test_recurrence_dst_gap_is_atomic(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    calendar = await create_calendar(client, alice_headers, "DST gap")
+    response = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DATETIME",
+            "text": "gap repeat",
+            "due_at": "2026-03-27T02:30:00+01:00",
+            "repeat": True,
+            "recurrence_period": "DAILY",
+            "recurrence_end_date": "2026-03-30",
+        },
+    )
+    assert response.status_code == 422
+    assert "daylight-saving time gap" in response.json()["detail"]
+    found = await client.get("/api/search?text=gap%20repeat", headers=alice_headers)
+    assert found.json() == []
+
+
+async def test_sunday_recurrence_occurrences_remain_editable(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    calendar = await create_calendar(client, alice_headers, "Sunday editing")
+    created = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DATETIME",
+            "text": "Sunday repeat",
+            "due_at": "2026-08-29T09:00:00+02:00",
+            "repeat": True,
+            "recurrence_period": "DAILY",
+            "recurrence_end_date": "2026-08-31",
+        },
+    )
+    assert created.status_code == 201, created.text
+    first, sunday, _ = created.json()["items"]
+    updated = await client.patch(
+        f"/api/reminders/{sunday['id']}",
+        headers=alice_headers,
+        json={"version": sunday["version"], "due_at": "2026-08-30T10:00:00+02:00"},
+    )
+    assert updated.status_code == 200, updated.text
+    shifted = await client.patch(
+        f"/api/reminders/{first['id']}?scope=future",
+        headers=alice_headers,
+        json={"version": first["version"], "due_at": "2026-08-29T11:00:00+02:00"},
+    )
+    assert shifted.status_code == 200, shifted.text

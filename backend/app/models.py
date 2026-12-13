@@ -149,7 +149,7 @@ class Reminder(Base, TimestampMixin, SoftDeleteMixin):
             "(series_id IS NOT NULL AND recurrence_period IS NOT NULL "
             "AND recurrence_index IS NOT NULL "
             "AND recurrence_count IS NOT NULL "
-            "AND recurrence_count BETWEEN 2 AND 100 "
+            "AND recurrence_count BETWEEN 1 AND 1000 "
             "AND recurrence_index >= 0 AND recurrence_index < recurrence_count)",
             name="reminder_recurrence_shape",
         ),
@@ -174,6 +174,7 @@ class Reminder(Base, TimestampMixin, SoftDeleteMixin):
     )
     recurrence_index: Mapped[int | None] = mapped_column(Integer)
     recurrence_count: Mapped[int | None] = mapped_column(Integer)
+    recurrence_end_date: Mapped[date | None] = mapped_column(Date)
     version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     __mapper_args__ = {"version_id_col": version}
 

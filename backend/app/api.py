@@ -76,6 +76,7 @@ from app.services import (
     audit,
     copy_tags_for_calendar_move,
     normalize_due_at,
+    recurrence_dates_through,
     recurrence_due_at,
     recurrence_due_date,
     reminder_tag_ids,
@@ -428,34 +429,40 @@ async def create_reminders(
     else:
         assert payload.due_at is not None
         base_date = (
-            normalize_due_at(payload.due_at, settings.app_timezone)
+            normalize_due_at(payload.due_at, settings.app_timezone, allow_sunday=payload.repeat)
             .astimezone(ZoneInfo(settings.app_timezone))
             .date()
         )
-    validate_workday(base_date)
+    if not payload.repeat:
+        validate_workday(base_date)
     items: list[Reminder] = []
     warnings: list[str] = []
     recurring = payload.repeat or payload.weekly_count > 1
     recurrence_period = payload.recurrence_period or RecurrencePeriod.WEEKLY
-    if payload.repeat:
-        if payload.recurrence_end_date is not None:
-            raise HTTPException(422, "recurrence end date is not supported yet")
-        assert payload.recurrence_count is not None
-        occurrence_count = payload.recurrence_count
+    if payload.repeat and payload.recurrence_end_date is not None:
+        occurrence_dates = recurrence_dates_through(
+            base_date, recurrence_period, payload.recurrence_end_date
+        )
     else:
-        occurrence_count = payload.weekly_count
-    series_id = uuid.uuid4() if recurring else None
-    for offset in range(occurrence_count):
-        due_date = (
-            recurrence_due_date(payload.due_date, recurrence_period, offset)
-            if payload.due_date
-            else None
-        )
-        due_at = (
+        count = payload.recurrence_count if payload.repeat else payload.weekly_count
+        assert count is not None
+        occurrence_dates = [
+            recurrence_due_date(base_date, recurrence_period, offset) for offset in range(count)
+        ]
+    occurrence_count = len(occurrence_dates)
+    end_date = (payload.recurrence_end_date or occurrence_dates[-1]) if recurring else None
+    due_times = (
+        [
             recurrence_due_at(payload.due_at, recurrence_period, offset, settings.app_timezone)
-            if payload.due_at
-            else None
-        )
+            for offset in range(occurrence_count)
+        ]
+        if payload.due_at
+        else []
+    )
+    series_id = uuid.uuid4() if recurring else None
+    for offset, occurrence_date in enumerate(occurrence_dates):
+        due_date = occurrence_date if payload.due_date else None
+        due_at = due_times[offset] if due_times else None
         duplicate = await session.scalar(
             select(Reminder.id).where(
                 Reminder.calendar_id == payload.calendar_id,
@@ -490,6 +497,7 @@ async def create_reminders(
             recurrence_period=recurrence_period if recurring else None,
             recurrence_index=offset if recurring else None,
             recurrence_count=occurrence_count if recurring else None,
+            recurrence_end_date=end_date,
         )
         session.add(item)
         await session.flush()
@@ -550,7 +558,9 @@ async def update_reminder(
         else None
     )
     time_delta = (
-        normalize_due_at(payload.due_at, settings.app_timezone)
+        normalize_due_at(
+            payload.due_at, settings.app_timezone, allow_sunday=reminder.series_id is not None
+        )
         - (
             original_due_at.replace(tzinfo=UTC)
             if original_due_at.tzinfo is None
@@ -583,7 +593,8 @@ async def update_reminder(
             else item.due_date
         )
         if target_due_date is not None and (calendar_changed or target_due_date != item.due_date):
-            validate_workday(target_due_date)
+            if item.series_id is None:
+                validate_workday(target_due_date)
             item.due_date = target_due_date
             maximum = await session.scalar(
                 select(func.max(Reminder.day_order)).where(
@@ -599,7 +610,9 @@ async def update_reminder(
                 item.due_at.replace(tzinfo=UTC) if item.due_at.tzinfo is None else item.due_at
             )
             item.due_at = item_due_at + time_delta
-            normalize_due_at(item.due_at, settings.app_timezone)
+            normalize_due_at(
+                item.due_at, settings.app_timezone, allow_sunday=item.series_id is not None
+            )
         if payload.tag_ids is not None:
             await validate_tag_ids(session, target_calendar_id, payload.tag_ids)
             await replace_reminder_tags(session, item.id, payload.tag_ids)

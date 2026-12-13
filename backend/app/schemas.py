@@ -120,6 +120,7 @@ class ReminderOut(APIModel):
     recurrence_period: RecurrencePeriod | None
     recurrence_index: int | None
     recurrence_count: int | None
+    recurrence_end_date: date | None
     version: int
     tag_ids: list[uuid.UUID] = Field(default_factory=list)
     created_at: datetime
