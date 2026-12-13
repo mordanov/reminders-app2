@@ -26,6 +26,7 @@ const reminder: Reminder = {
   text: "Task",
   due_date: "2026-08-24",
   due_at: null,
+  ends_at: null,
   day_order: 0,
   completed: false,
   recurrence_end_date: null,
@@ -58,6 +59,7 @@ const draft: ReminderCreatePayload = {
   text: "Task",
   due_date: "2026-08-24",
   due_at: null,
+  ends_at: null,
   completed: false,
   tag_ids: [],
   repeat: false,
@@ -65,7 +67,7 @@ const draft: ReminderCreatePayload = {
 
 describe("HTTP API contract", () => {
   it("requires recurrence fields only for repeating creation payloads", () => {
-    type Base = Omit<ReminderDraft, "repeat" | "recurrence_period" | "recurrence_end_date">;
+    type Base = Omit<ReminderDraft, "ends_at" | "repeat" | "recurrence_period" | "recurrence_end_date"> & { ends_at?: string | null };
     type Payload = Base & (
       | { repeat: false; recurrence_period?: never; recurrence_end_date?: never; recurrence_count?: never }
       | { repeat: true; recurrence_period: RecurrencePeriod; recurrence_end_date: string; recurrence_count?: never }

@@ -144,6 +144,11 @@ class Reminder(Base, TimestampMixin, SoftDeleteMixin):
             name="reminder_due_shape",
         ),
         CheckConstraint(
+            "(kind = 'DAY' AND ends_at IS NULL) OR "
+            "(kind = 'DATETIME' AND (ends_at IS NULL OR ends_at > due_at))",
+            name="reminder_interval_shape",
+        ),
+        CheckConstraint(
             "(series_id IS NULL AND recurrence_period IS NULL AND recurrence_index IS NULL "
             "AND recurrence_count IS NULL) OR "
             "(series_id IS NOT NULL AND recurrence_period IS NOT NULL "
@@ -166,6 +171,7 @@ class Reminder(Base, TimestampMixin, SoftDeleteMixin):
     text: Mapped[str] = mapped_column(Text)
     due_date: Mapped[date | None] = mapped_column(Date)
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     day_order: Mapped[int | None] = mapped_column(Integer)
     completed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     series_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True)

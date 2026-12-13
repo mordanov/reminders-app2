@@ -12,6 +12,7 @@ const reminder: Reminder = {
   text: "September task",
   due_date: "2026-09-07",
   due_at: null,
+  ends_at: null,
   day_order: 0,
   completed: false,
   recurrence_end_date: null,

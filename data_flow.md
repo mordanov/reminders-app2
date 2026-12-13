@@ -2,6 +2,15 @@
 
 > Where data originates, how it transforms, and where it ends up.
 
+## Timed interval contract rollout
+
+Migration 0010 backfills `ends_at` on existing timed rows to one hour after `due_at`;
+date-only rows remain null. The ORM and API output expose the nullable field, and
+create/update schemas accept it, but handlers do not yet persist it. The database
+rejects date-only ends and non-null timed ends at or before their starts. Legacy
+creates may still omit the end. Until interval-aware updates are implemented, moving
+a backfilled start to or beyond its unchanged end is rejected by the constraint.
+
 ## Recurring reminder creation
 
 **Contract transition:** The frontend and demo send a period and inclusive end date for

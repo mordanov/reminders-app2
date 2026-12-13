@@ -41,8 +41,10 @@ restricted to its default of 1.
 _Avoid_: repeat count, until date, number of repetitions
 
 **Timed reminder interval**:
-A `DATETIME` reminder with a required local start and end. The end must be later than
-the start and the week view sorts reminders by start time.
+A `DATETIME` reminder has a start and may have an end during the contract rollout.
+Migration 0010 assigns an end one hour after the start to existing timed reminders.
+When an end is present it must be later than the start; `DAY` reminders have no end.
+Create and update handlers do not yet persist interval input, and legacy creates may omit it.
 _Avoid_: event duration, end date, time range-only reminder
 
 **Notebook tab**:

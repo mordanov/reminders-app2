@@ -32,6 +32,7 @@ function initialDraft(calendarId: string, date: string, reminder?: Reminder): Re
     text: reminder?.text ?? "",
     due_date: reminder?.due_date ?? date,
     due_at: reminder?.due_at ? localDateTimeValue(reminder.due_at) : `${date}T09:00`,
+    ends_at: reminder?.ends_at ?? null,
     completed: reminder?.completed ?? false,
     tag_ids: reminder?.tag_ids ?? [],
     repeat: false,

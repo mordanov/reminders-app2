@@ -69,6 +69,7 @@ describe("date utilities", () => {
       text: "Task",
       due_date: "2026-08-24",
       due_at: null,
+      ends_at: null,
       day_order: 0,
       completed: false,
       recurrence_end_date: null,

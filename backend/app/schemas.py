@@ -65,6 +65,7 @@ class ReminderCreate(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
     due_date: date | None = None
     due_at: datetime | None = None
+    ends_at: datetime | None = None
     completed: bool = False
     tag_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
     repeat: bool = False
@@ -103,6 +104,7 @@ class ReminderUpdate(BaseModel):
     text: str | None = Field(default=None, min_length=1, max_length=2000)
     due_date: date | None = None
     due_at: datetime | None = None
+    ends_at: datetime | None = None
     completed: bool | None = None
     tag_ids: list[uuid.UUID] | None = Field(default=None, max_length=10)
 
@@ -114,6 +116,7 @@ class ReminderOut(APIModel):
     text: str
     due_date: date | None
     due_at: datetime | None
+    ends_at: datetime | None
     day_order: int | None
     completed: bool
     series_id: uuid.UUID | None

@@ -37,6 +37,7 @@ export interface Reminder {
   text: string;
   due_date: string | null;
   due_at: string | null;
+  ends_at: string | null;
   day_order: number | null;
   completed: boolean;
   series_id?: string | null;
@@ -85,6 +86,7 @@ export interface ReminderDraft {
   text: string;
   due_date: string | null;
   due_at: string | null;
+  ends_at: string | null;
   completed: boolean;
   tag_ids: string[];
   repeat: boolean;
@@ -92,7 +94,7 @@ export interface ReminderDraft {
   recurrence_end_date: string | null;
 }
 
-export type ReminderCreatePayload = Omit<ReminderDraft, "repeat" | "recurrence_period" | "recurrence_end_date"> & (
+export type ReminderCreatePayload = Omit<ReminderDraft, "ends_at" | "repeat" | "recurrence_period" | "recurrence_end_date"> & { ends_at?: string | null } & (
   | { repeat: false; recurrence_period?: never; recurrence_end_date?: never; recurrence_count?: never }
   | { repeat: true; recurrence_period: RecurrencePeriod; recurrence_end_date: string; recurrence_count?: never }
 );

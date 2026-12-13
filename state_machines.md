@@ -10,7 +10,7 @@
 - active -> completed on `PATCH /api/reminders/{id}` with `completed=true`, guarded by calendar access and a matching version
 - completed -> active on `PATCH /api/reminders/{id}` with `completed=false`, guarded by calendar access and a matching version
 - active or completed -> soft-deleted on `DELETE /api/reminders/{id}`, guarded by calendar access and a matching version
-- active or completed -> active or completed on edit, guarded by calendar access; `scope=future` includes the selected and later series occurrences
+- active or completed -> active or completed on edit, guarded by calendar access; `scope=future` includes the selected and later series occurrences. During interval rollout, the database also rejects moving a timed start to or beyond its existing non-null end.
 - soft-deleted -> purged on retention scheduler execution after the configured retention period
 
 **Source:** `backend/app/api.py:500`, `backend/app/api.py:615`, `backend/app/models.py:136`.
