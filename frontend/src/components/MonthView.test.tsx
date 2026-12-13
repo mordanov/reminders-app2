@@ -44,6 +44,27 @@ describe("MonthView", () => {
     expect(screen.getByText("September task")).toBeInTheDocument();
   });
 
+  it("sorts timed intervals by start before limiting the visible month events", () => {
+    const timed = [5, 4, 3, 2, 1].map((hour) => ({
+      ...reminder,
+      id: `timed-${hour}`,
+      kind: "DATETIME" as const,
+      due_date: null,
+      due_at: `2026-09-07T${String(hour + 8).padStart(2, "0")}:00:00Z`,
+      ends_at: `2026-09-07T${String(hour + 9).padStart(2, "0")}:00:00Z`,
+      text: `Meeting ${hour}`,
+    }));
+    const { container } = render(
+      <MonthView month="2026-09" reminders={timed} calendars={[]} locale="en" onDayClick={vi.fn()} />,
+    );
+    const events = [...container.querySelectorAll(".month-event")];
+    expect(events.map((event) => event.querySelector(".month-event-text")?.textContent)).toEqual([
+      "Meeting 1", "Meeting 2", "Meeting 3", "Meeting 4",
+    ]);
+    expect(events[0]).toHaveTextContent("11:00–12:00");
+    expect(container.querySelector(".month-event-more")).toHaveTextContent("+1");
+  });
+
   it("calls onDayClick with the correct date key when a day is clicked", async () => {
     const user = userEvent.setup();
     const onDayClick = vi.fn();

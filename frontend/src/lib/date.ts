@@ -141,7 +141,12 @@ export function formatTime(iso: string, locale: Locale): string {
     timeZone: APP_TIME_ZONE,
     hour: "2-digit",
     minute: "2-digit",
+    hourCycle: "h23",
   }).format(new Date(iso));
+}
+
+export function formatTimeRange(start: string, end: string, locale: Locale): string {
+  return `${formatTime(start, locale)}–${formatTime(end, locale)}`;
 }
 
 export function isValidWeek(value: string | null): value is string {

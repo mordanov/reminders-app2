@@ -31,6 +31,11 @@ describe("weekly planner", () => {
     expect(desktopGrid).toMatch(/overflow-x:\s*auto/);
     expect(styles).not.toMatch(/\.week-grid\s*>\s*\.day-column:last-child:nth-child\(odd\)/);
     expect(styles).toMatch(/@media\s*\(max-width:\s*760px\)[\s\S]*?\.week-grid\s*\{[^}]*grid-template-columns:\s*1fr/);
+    const rail = styles.match(/\.task-calendar-rail\s*\{([^}]*)\}/)?.[1];
+    const railText = styles.match(/\.task-calendar-rail\s*>\s*span\s*\{([^}]*)\}/)?.[1];
+    expect(rail).toMatch(/writing-mode:\s*vertical-rl/);
+    expect(rail).toMatch(/overflow:\s*hidden/);
+    expect(railText).toMatch(/text-overflow:\s*ellipsis/);
   });
 
   it("builds, serializes, drags, and keyboard-moves day boards", () => {
@@ -78,6 +83,17 @@ describe("weekly planner", () => {
     expect(moveDayByKeyboard(weekend, sunday, "next")).toBeNull();
   });
 
+  it("orders timed cards by their start time", () => {
+    const later = { ...timedReminder, id: "later", text: "Later meeting", due_at: "2026-08-25T11:00:00Z", ends_at: "2026-08-25T12:00:00Z" };
+    const earlier = { ...timedReminder, id: "earlier", text: "Earlier meeting", due_at: "2026-08-25T08:00:00Z", ends_at: "2026-08-25T09:00:00Z" };
+    const { container } = render(
+      <WeekPlanner week="2026-08-24" reminders={[later, earlier]} calendars={[ownedCalendar]} tags={[]} locale="en"
+        onCreate={vi.fn()} onEdit={vi.fn()} onToggle={vi.fn()} onDelete={vi.fn()} onReorder={vi.fn()} />,
+    );
+    const tuesday = container.querySelectorAll(".day-column")[1];
+    expect([...tuesday.querySelectorAll(".task-title")].map((title) => title.textContent)).toEqual(["Earlier meeting", "Later meeting"]);
+  });
+
   it("renders day tasks before timed tasks and exposes all accessible actions", async () => {
     const user = userEvent.setup();
     const onCreate = vi.fn();
@@ -107,6 +123,9 @@ describe("weekly planner", () => {
     expect(screen.getAllByText("#focus").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Work").some((element) => element.hasAttribute("title"))).toBe(true);
     expect(screen.getByText(/\d{2}:30/)).toBeInTheDocument();
+    expect(screen.getByText("11:30–12:30")).toBeInTheDocument();
+    const calendarRail = screen.getAllByRole("img", { name: "Work. Мой календарь." })[0];
+    expect(calendarRail).toHaveAttribute("title", "Work");
 
     await user.click(screen.getAllByRole("button", { name: "Выполнено" })[0]);
     await user.click(screen.getAllByRole("button", { name: "Изменить" })[0]);

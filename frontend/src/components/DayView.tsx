@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Check, Clock, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
-import { contrastColor, formatTime, reminderDateKey, slotKey, timeSlots } from "../lib/date";
+import { contrastColor, formatTimeRange, reminderDateKey, slotKey, timeSlots } from "../lib/date";
 import type { Calendar, Locale, Reminder, Tag } from "../types";
 
 interface DayViewProps {
@@ -52,7 +52,7 @@ function ReminderRow({
       {reminder.due_at && (
         <span className="reminder-time">
           <Clock size={12} />
-          {formatTime(reminder.due_at, locale)}
+          {reminder.ends_at ? formatTimeRange(reminder.due_at, reminder.ends_at, locale) : ""}
         </span>
       )}
       <button className="icon-btn" aria-label={t("edit")} onClick={() => onEdit(reminder)}>
@@ -85,7 +85,9 @@ export function DayView({
 
   const dayReminders = reminders.filter((r) => reminderDateKey(r) === date);
   const allDay = dayReminders.filter((r) => r.kind === "DAY");
-  const timed = dayReminders.filter((r) => r.kind === "DATETIME");
+  const timed = dayReminders
+    .filter((r) => r.kind === "DATETIME")
+    .sort((a, b) => String(a.due_at).localeCompare(String(b.due_at)));
 
   const slotMap: Record<string, Reminder[]> = {};
   for (const r of timed) {

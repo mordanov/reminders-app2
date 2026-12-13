@@ -85,7 +85,7 @@ export const timedReminder: Reminder = {
   text: "Timed task",
   due_date: null,
   due_at: "2026-08-25T09:30:00Z",
-  ends_at: null,
+  ends_at: "2026-08-25T10:30:00Z",
   day_order: null,
   completed: true,
   tag_ids: [],

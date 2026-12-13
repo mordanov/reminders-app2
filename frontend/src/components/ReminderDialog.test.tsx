@@ -40,7 +40,8 @@ describe("reminder dialog", () => {
     fireEvent.change(screen.getByLabelText("Дата"), { target: { value: "2026-08-24" } });
 
     await user.click(screen.getByRole("radio", { name: "Со временем" }));
-    fireEvent.change(screen.getByLabelText("Дата и время"), { target: { value: "2026-08-25T14:30" } });
+    fireEvent.change(screen.getByLabelText("Дата и время начала"), { target: { value: "2026-08-25T14:30" } });
+    fireEvent.change(screen.getByLabelText(/Время окончания/), { target: { value: "2026-08-25T15:15" } });
     await user.click(screen.getByRole("radio", { name: "На день" }));
     await user.click(screen.getByRole("radio", { name: "Со временем" }));
     await user.click(screen.getByRole("checkbox", { name: "Повторить" }));
@@ -74,7 +75,8 @@ describe("reminder dialog", () => {
       recurrence_end_date: "2026-09-08",
     });
     expect(payload).not.toHaveProperty("recurrence_count");
-    expect(payload.due_at).toMatch(/^2026-08-25T/);
+    expect(payload.due_at).toBe("2026-08-25T12:30:00.000Z");
+    expect(payload.ends_at).toBe("2026-08-25T13:15:00.000Z");
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
@@ -420,6 +422,8 @@ describe("reminder dialog", () => {
     );
     expect(screen.getByRole("radio", { name: "На день" })).toBeDisabled();
     expect(screen.getByRole("radio", { name: "Со временем" })).toBeDisabled();
+    expect(screen.getByLabelText("Дата и время начала")).toHaveValue("2026-08-25T11:30");
+    expect(screen.getByLabelText(/Время окончания/)).toHaveValue("2026-08-25T12:30");
     const text = screen.getByText("Текст напоминания").closest("label")!.querySelector("textarea")!;
     await user.clear(text);
     await user.type(text, "Updated");
@@ -427,10 +431,50 @@ describe("reminder dialog", () => {
     await user.click(screen.getByRole("button", { name: "Сохранить" }));
     await waitFor(() => expect(api.updateReminder).toHaveBeenCalledWith(
       timedReminder,
-      expect.objectContaining({ text: "Updated", due_date: null }),
+      expect.objectContaining({
+        text: "Updated",
+        due_date: null,
+        due_at: "2026-08-25T09:30:00.000Z",
+        ends_at: "2026-08-25T10:30:00.000Z",
+      }),
       "single",
     ));
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("rejects timed intervals whose end is not later than the start", async () => {
+    const user = userEvent.setup();
+    const create = vi.spyOn(api, "createReminder").mockResolvedValue({ items: [], warnings: [] });
+    renderWithClient(<ReminderDialog open onOpenChange={vi.fn()} calendars={[ownedCalendar]} reminders={[]} initialDate="2026-08-25" onError={vi.fn()} />);
+    await user.type(screen.getByRole("textbox"), "Invalid interval");
+    await user.click(screen.getByRole("radio", { name: "Со временем" }));
+    fireEvent.change(screen.getByLabelText("Дата и время начала"), { target: { value: "2026-08-25T11:30" } });
+    fireEvent.change(screen.getByLabelText(/Время окончания/), { target: { value: "2026-08-25T11:30" } });
+    expect(screen.getByLabelText("Дата и время начала")).toBeRequired();
+    expect(screen.getByLabelText(/Время окончания/)).toBeRequired();
+    await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Время окончания должно быть позже времени начала.");
+    expect(create).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/Время окончания/), { target: { value: "" } });
+    await user.click(screen.getByRole("button", { name: "Сохранить без закрытия" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Укажите и время начала, и время окончания.");
+  });
+
+  it("shows translated timed fields and helper text in English", async () => {
+    await i18n.changeLanguage("en");
+    const user = userEvent.setup();
+    renderWithClient(<ReminderDialog open onOpenChange={vi.fn()} calendars={[ownedCalendar]} reminders={[]} initialDate="2026-08-25" onError={vi.fn()} />);
+    await user.click(screen.getByRole("radio", { name: "With time" }));
+    expect(screen.getByLabelText("Start date and time")).toHaveAttribute("name", "dateTimeStart");
+    expect(screen.getByLabelText(/End time/)).toHaveAttribute("name", "dateTimeEnd");
+    expect(screen.getByText("Enter both a start and end time.")).toBeInTheDocument();
+    const create = vi.spyOn(api, "createReminder").mockResolvedValue({ items: [], warnings: [] });
+    await user.type(screen.getByRole("textbox"), "Invalid interval");
+    fireEvent.change(screen.getByLabelText("Start date and time"), { target: { value: "2026-08-25T11:30" } });
+    fireEvent.change(screen.getByLabelText(/End time/), { target: { value: "2026-08-25T11:30" } });
+    await user.click(screen.getByRole("button", { name: "Save without closing" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("The end time must be later than the start time.");
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("asks whether to update the current repeated reminder or all following ones", async () => {

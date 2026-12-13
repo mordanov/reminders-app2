@@ -1109,6 +1109,36 @@ select:disabled {
   box-shadow: var(--shadow-1);
 }
 
+.reminder-card--has-calendar {
+  padding-right: 27px;
+}
+
+.task-calendar-rail {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  display: flex;
+  width: 18px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 5px 2px;
+  border-left: 1px solid currentColor;
+  border-radius: 0 4px 4px 0;
+  font: 0.62rem/1 system-ui, sans-serif;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  pointer-events: none;
+}
+
+.task-calendar-rail > span {
+  max-height: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .reminder-card--datetime {
   border-left-color: var(--gold);
 }
@@ -1146,6 +1176,7 @@ select:disabled {
   display: flex;
   min-height: 30px;
   align-items: flex-start;
+  flex-wrap: wrap;
   gap: 4px;
   list-style: none;
 }
@@ -1158,7 +1189,17 @@ select:disabled {
   width: 16px;
   min-width: 16px;
   margin-top: 4px;
+  order: 2;
+  margin-left: auto;
   transition: transform 150ms ease;
+}
+
+.task-interval {
+  flex: 0 0 100%;
+  order: 3;
+  font: 0.68rem/1.2 system-ui, sans-serif;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .task-details[open] summary > svg {

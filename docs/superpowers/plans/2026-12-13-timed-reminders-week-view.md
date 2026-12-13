@@ -180,22 +180,22 @@ Expected: PASS.
 - Modify: `frontend/src/styles.css`
 - Modify: `frontend/src/i18n.ts`
 
-- [ ] **Step 1: Add failing form validation test**
+- [x] **Step 1: Add failing form validation test**
 
 Assert no API call when `ends_at <= due_at`, and assert both ISO start/end are sent
 when valid.
 
-- [ ] **Step 2: Render start/end controls**
+- [x] **Step 2: Render start/end controls**
 
 For timed reminders use `datetime-local` fields named `dateTimeStart` and
 `dateTimeEnd`; convert both through `zonedDateTimeToIso`.
 
-- [ ] **Step 3: Render and sort intervals**
+- [x] **Step 3: Render and sort intervals**
 
 Sort timed cards by `due_at`. Render `formatTime(due_at)–formatTime(ends_at)` in
 weekly, day, and month views.
 
-- [ ] **Step 4: Add vertical calendar strip**
+- [x] **Step 4: Add vertical calendar strip**
 
 Add inside each weekly card:
 
@@ -212,7 +212,7 @@ Add inside each weekly card:
 Style the rail with a fixed narrow width, `writing-mode: vertical-rl`, text
 overflow, and reserve padding on the card body.
 
-- [ ] **Step 5: Run full checks**
+- [x] **Step 5: Run full checks**
 
 Run:
 
@@ -227,7 +227,7 @@ pytest -q
 
 Expected: all pass.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 Run:
 

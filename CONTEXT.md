@@ -46,7 +46,8 @@ A `DATETIME` reminder has an offset-aware start and a required end later than it
 `DAY` reminders have no end. Timed edits supply both endpoints together. Recurrences
 preserve the local wall-clock interval, and future edits shift each endpoint by the
 selected occurrence's corresponding delta. Migration 0010 assigns an end one hour after
-the start to existing timed reminders. The dialog's interval fields are a later rollout step.
+the start to existing timed reminders. The dialog requires both local date-time fields
+and converts each endpoint to ISO before saving.
 _Avoid_: event duration, end date, time range-only reminder
 
 **Notebook tab**:

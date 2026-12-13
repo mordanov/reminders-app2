@@ -32,7 +32,7 @@ function initialDraft(calendarId: string, date: string, reminder?: Reminder): Re
     text: reminder?.text ?? "",
     due_date: reminder?.due_date ?? date,
     due_at: reminder?.due_at ? localDateTimeValue(reminder.due_at) : `${date}T09:00`,
-    ends_at: reminder?.ends_at ?? null,
+    ends_at: reminder?.ends_at ? localDateTimeValue(reminder.ends_at) : null,
     completed: reminder?.completed ?? false,
     tag_ids: reminder?.tag_ids ?? [],
     repeat: false,
@@ -105,6 +105,7 @@ export function ReminderDialog({
         kind: value.kind,
         text: value.text,
         due_at: value.kind === "DATETIME" && value.due_at ? zonedDateTimeToIso(value.due_at) : null,
+        ends_at: value.kind === "DATETIME" && value.ends_at ? zonedDateTimeToIso(value.ends_at) : null,
         due_date: value.kind === "DAY" ? value.due_date : null,
         completed: value.completed,
         tag_ids: value.tag_ids,
@@ -139,6 +140,9 @@ export function ReminderDialog({
         due_date: value.kind === "DAY" ? value.due_date : null,
         due_at: value.kind === "DATETIME" && value.due_at
           ? zonedDateTimeToIso(value.due_at)
+          : null,
+        ends_at: value.kind === "DATETIME" && value.ends_at
+          ? zonedDateTimeToIso(value.ends_at)
           : null,
         tag_ids:
           value.calendar_id !== effectiveReminder?.calendar_id && value.tag_ids.length === 0
@@ -182,6 +186,25 @@ export function ReminderDialog({
       return;
     }
     const date = (draft.kind === "DAY" ? draft.due_date : draft.due_at?.slice(0, 10)) ?? null;
+    if (draft.kind === "DATETIME") {
+      if (!draft.due_at || !draft.ends_at) {
+        setError(t("dateTimeRequired"));
+        return;
+      }
+      let start: number;
+      let end: number;
+      try {
+        start = Date.parse(zonedDateTimeToIso(draft.due_at));
+        end = Date.parse(zonedDateTimeToIso(draft.ends_at));
+      } catch {
+        setError(t("invalidDateTime"));
+        return;
+      }
+      if (end <= start) {
+        setError(t("dateTimeOrderError"));
+        return;
+      }
+    }
     if (!isValidDay(date)) {
       setError(t("invalidDate"));
       return;
@@ -287,15 +310,30 @@ export function ReminderDialog({
             />
           </label>
         ) : (
-          <label className="field">
-            <span>{t("dateTime")}</span>
-            <input
-              type="datetime-local"
-              value={draft.due_at ?? ""}
-              onChange={(event) => setDraft({ ...draft, due_at: event.target.value })}
-              required
-            />
-          </label>
+          <>
+            <label className="field">
+              <span>{t("dateTimeStart")}</span>
+              <input
+                type="datetime-local"
+                name="dateTimeStart"
+                value={draft.due_at ?? ""}
+                onChange={(event) => setDraft({ ...draft, due_at: event.target.value })}
+                required
+              />
+            </label>
+            <label className="field">
+              <span>{t("dateTimeEnd")}</span>
+              <input
+                type="datetime-local"
+                name="dateTimeEnd"
+                value={draft.ends_at ?? ""}
+                onChange={(event) => setDraft({ ...draft, ends_at: event.target.value })}
+                aria-describedby="date-time-help"
+                required
+              />
+              <small id="date-time-help">{t("dateTimeHelp")}</small>
+            </label>
+          </>
         )}
         {!effectiveReminder ? (
           <>

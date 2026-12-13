@@ -29,7 +29,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useTranslation } from "react-i18next";
-import { contrastColor, formatDay, formatTime, toDateKey, visibleDays } from "../lib/date";
+import { contrastColor, formatDay, formatTimeRange, toDateKey, visibleDays } from "../lib/date";
 import {
   buildWeekColumns,
   moveDayByKeyboard,
@@ -94,7 +94,7 @@ function TaskCard({
     <li
       ref={sortable.setNodeRef}
       style={cardStyle}
-      className={`reminder-card reminder-card--${reminder.kind.toLocaleLowerCase()}${reminder.completed ? " is-completed" : ""}`}
+      className={`reminder-card reminder-card--${reminder.kind.toLocaleLowerCase()}${calendar ? " reminder-card--has-calendar" : ""}${reminder.completed ? " is-completed" : ""}`}
     >
       {reminder.kind === "DAY" ? (
         <button
@@ -121,12 +121,16 @@ function TaskCard({
           <span className="task-title">
             {reminder.text}
           </span>
+          {reminder.due_at && reminder.ends_at ? (
+            <span className="task-interval">
+              {formatTimeRange(reminder.due_at, reminder.ends_at, locale)}
+            </span>
+          ) : null}
           <CaretDown aria-hidden="true" />
         </summary>
         <div className="task-details__content">
           <p>{reminder.text}</p>
           <div className="task-meta">
-            {reminder.due_at ? <time dateTime={reminder.due_at}>{formatTime(reminder.due_at, locale)}</time> : null}
             {calendar ? (
               <span
                 className="calendar-badge"
@@ -140,6 +144,17 @@ function TaskCard({
           </div>
         </div>
       </details>
+      {calendar ? (
+        <span
+          className="task-calendar-rail"
+          role="img"
+          aria-label={t("calendarDetails", { name: calendar.name, type: calendar.is_owner ? t("owned") : t("shared") })}
+          title={calendar.name}
+          style={{ backgroundColor: calendar.color, color: calendar.text_color }}
+        >
+          <span>{calendar.name}</span>
+        </span>
+      ) : null}
       <div className="task-actions">
         {reminder.kind === "DAY" ? (
           <div className="keyboard-moves">
