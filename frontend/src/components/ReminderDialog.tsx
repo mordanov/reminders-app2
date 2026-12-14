@@ -1,15 +1,19 @@
-import { useEffect, useMemo, useState } from "react";
-import { Plus, X } from "@phosphor-icons/react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { FloppyDisk, Plus, X } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
 import {
+  isValidDay,
   localDateTimeValue,
   reminderDateKey,
   zonedDateTimeToIso,
 } from "../lib/date";
-import type { Calendar, Reminder, ReminderDraft } from "../types";
+import { ApiError, type Calendar, type Reminder, type ReminderDraft } from "../types";
 import { Dialog } from "./Dialog";
+
+type SaveAction = "close" | "keep-open";
+type ReminderMutation = { draft: ReminderDraft; action: SaveAction; session: number };
 
 interface ReminderDialogProps {
   open: boolean;
@@ -21,6 +25,12 @@ interface ReminderDialogProps {
   onError: (error: unknown) => void;
 }
 
+function dateTimeToIso(value: string, originalIso?: string | null): string {
+  return originalIso && localDateTimeValue(originalIso) === value
+    ? originalIso
+    : zonedDateTimeToIso(value);
+}
+
 function initialDraft(calendarId: string, date: string, reminder?: Reminder): ReminderDraft {
   return {
     calendar_id: reminder?.calendar_id ?? calendarId,
@@ -28,11 +38,12 @@ function initialDraft(calendarId: string, date: string, reminder?: Reminder): Re
     text: reminder?.text ?? "",
     due_date: reminder?.due_date ?? date,
     due_at: reminder?.due_at ? localDateTimeValue(reminder.due_at) : `${date}T09:00`,
+    ends_at: reminder?.ends_at ? localDateTimeValue(reminder.ends_at) : null,
     completed: reminder?.completed ?? false,
     tag_ids: reminder?.tag_ids ?? [],
     repeat: false,
     recurrence_period: "DAILY",
-    recurrence_count: 2,
+    recurrence_end_date: null,
   };
 }
 
@@ -52,15 +63,24 @@ export function ReminderDialog({
   const [tagInput, setTagInput] = useState("");
   const [error, setError] = useState("");
   const [confirmDuplicate, setConfirmDuplicate] = useState(false);
+  const [duplicateAction, setDuplicateAction] = useState<SaveAction>("close");
+  const [createdReminder, setCreatedReminder] = useState<Reminder>();
+  const effectiveReminder = createdReminder ?? reminder;
+  const session = useRef(0);
+
+  useLayoutEffect(() => {
+    session.current += 1;
+    setCreatedReminder(undefined);
+  }, [open, reminder, initialDate]);
 
   useEffect(() => {
-    if (open) {
+    if (open && !createdReminder) {
       setDraft(initialDraft(firstCalendar, initialDate, reminder));
       setTagInput("");
       setError("");
       setConfirmDuplicate(false);
     }
-  }, [firstCalendar, initialDate, open, reminder]);
+  }, [createdReminder, firstCalendar, initialDate, open, reminder]);
 
   const tagsQuery = useQuery({
     queryKey: ["tags", draft.calendar_id],
@@ -75,42 +95,74 @@ export function ReminderDialog({
       tag.name.toLocaleLowerCase().includes(tagInput.trim().toLocaleLowerCase()),
   );
 
+  const invalidateReminders = () => Promise.all(
+    ["week", "month", "search"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+  );
+  const handleSaveError = (reason: unknown, { session: requestSession }: ReminderMutation) => {
+    if (requestSession !== session.current) return;
+    setError(reason instanceof ApiError && reason.detail ? reason.detail : t("genericError"));
+    onError(reason);
+  };
+
   const createMutation = useMutation({
-    mutationFn: (value: ReminderDraft) => api.createReminder({
-      ...value,
-      due_at: value.kind === "DATETIME" && value.due_at ? zonedDateTimeToIso(value.due_at) : null,
-      due_date: value.kind === "DAY" ? value.due_date : null,
-    }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["week"] });
-      onOpenChange(false);
+    mutationFn: ({ draft: value }: ReminderMutation) => {
+      const payload = {
+        calendar_id: value.calendar_id,
+        kind: value.kind,
+        text: value.text,
+        due_at: value.kind === "DATETIME" && value.due_at ? dateTimeToIso(value.due_at, effectiveReminder?.due_at) : null,
+        ends_at: value.kind === "DATETIME" && value.ends_at ? dateTimeToIso(value.ends_at, effectiveReminder?.ends_at) : null,
+        due_date: value.kind === "DAY" ? value.due_date : null,
+        completed: value.completed,
+        tag_ids: value.tag_ids,
+      };
+      if (!value.repeat) return api.createReminder({ ...payload, repeat: false });
+      if (value.recurrence_period === null || value.recurrence_end_date === null) {
+        throw new Error("Recurrence period and end date are required");
+      }
+      return api.createReminder({
+        ...payload,
+        repeat: true,
+        recurrence_period: value.recurrence_period,
+        recurrence_end_date: value.recurrence_end_date,
+      });
     },
-    onError,
+    onSuccess: async (result, { action, session: requestSession }) => {
+      if (requestSession === session.current && action === "keep-open" && result.items[0]) setCreatedReminder(result.items[0]);
+      await invalidateReminders();
+      if (requestSession === session.current && (action === "close" || !result.items[0])) onOpenChange(false);
+    },
+    onError: handleSaveError,
   });
   const updateMutation = useMutation({
-    mutationFn: (value: ReminderDraft) => {
-      const scope = reminder?.series_id && window.confirm(t("updateSeriesPrompt"))
+    mutationFn: ({ draft: value }: ReminderMutation) => {
+      const scope = effectiveReminder?.series_id && window.confirm(t("updateSeriesPrompt"))
         ? "future"
         : "single";
-      return api.updateReminder(reminder!, {
+      const dateFields = value.kind === "DAY"
+        ? { due_date: value.due_date }
+        : {
+            due_date: null,
+            due_at: value.due_at ? dateTimeToIso(value.due_at, effectiveReminder?.due_at) : null,
+            ends_at: value.ends_at ? dateTimeToIso(value.ends_at, effectiveReminder?.ends_at) : null,
+          };
+      return api.updateReminder(effectiveReminder!, {
         calendar_id: value.calendar_id,
         text: value.text,
         completed: value.completed,
-        due_date: value.kind === "DAY" ? value.due_date : null,
-        due_at: value.kind === "DATETIME" && value.due_at
-          ? zonedDateTimeToIso(value.due_at)
-          : null,
+        ...dateFields,
         tag_ids:
-          value.calendar_id !== reminder?.calendar_id && value.tag_ids.length === 0
+          value.calendar_id !== effectiveReminder?.calendar_id && value.tag_ids.length === 0
             ? undefined
             : value.tag_ids,
       }, scope);
     },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["week"] });
-      onOpenChange(false);
+    onSuccess: async (result, { action, session: requestSession }) => {
+      if (requestSession === session.current && action === "keep-open") setCreatedReminder(result);
+      await invalidateReminders();
+      if (requestSession === session.current && action === "close") onOpenChange(false);
     },
-    onError,
+    onError: handleSaveError,
   });
   const createTagMutation = useMutation({
     mutationFn: () => api.createTag(draft.calendar_id, tagInput.trim()),
@@ -123,15 +175,15 @@ export function ReminderDialog({
   });
 
   const duplicate = useMemo(() => reminders.some((item) => {
-    if (item.id === reminder?.id || item.calendar_id !== draft.calendar_id) return false;
+    if (item.id === effectiveReminder?.id || item.calendar_id !== draft.calendar_id) return false;
     const date = draft.kind === "DAY" ? draft.due_date : draft.due_at?.slice(0, 10);
     return item.text.trim().toLocaleLowerCase() === draft.text.trim().toLocaleLowerCase() &&
       reminderDateKey(item) === date;
-  }), [draft, reminder?.id, reminders]);
+  }), [draft, effectiveReminder?.id, reminders]);
 
   const pending = createMutation.isPending || updateMutation.isPending;
 
-  const submit = (allowDuplicate = false) => {
+  const submit = (allowDuplicate = false, action: SaveAction = "close") => {
     if (!draft.calendar_id || !calendars.some((calendar) => calendar.id === draft.calendar_id)) {
       setError(t("calendarRequired"));
       return;
@@ -140,8 +192,27 @@ export function ReminderDialog({
       setError(t("textRequired"));
       return;
     }
-    const date = draft.kind === "DAY" ? draft.due_date : draft.due_at?.slice(0, 10);
-    if (!date || new Date(`${date}T00:00:00`).getDay() === 0) {
+    const date = (draft.kind === "DAY" ? draft.due_date : draft.due_at?.slice(0, 10)) ?? null;
+    if (draft.kind === "DATETIME") {
+      if (!draft.due_at || !draft.ends_at) {
+        setError(t("dateTimeRequired"));
+        return;
+      }
+      let start: number;
+      let end: number;
+      try {
+        start = Date.parse(dateTimeToIso(draft.due_at, effectiveReminder?.due_at));
+        end = Date.parse(dateTimeToIso(draft.ends_at, effectiveReminder?.ends_at));
+      } catch {
+        setError(t("invalidDateTime"));
+        return;
+      }
+      if (end <= start) {
+        setError(t("dateTimeOrderError"));
+        return;
+      }
+    }
+    if (!isValidDay(date)) {
       setError(t("invalidDate"));
       return;
     }
@@ -149,26 +220,25 @@ export function ReminderDialog({
       setError(t("tagLimit"));
       return;
     }
-    if (
-      !reminder &&
-      draft.repeat &&
-      (
+    if (!effectiveReminder && draft.repeat) {
+      if (
         !draft.recurrence_period ||
-        !draft.recurrence_count ||
-        draft.recurrence_count < 2 ||
-        draft.recurrence_count > 100
-      )
-    ) {
-      setError(t("repeatCountError"));
-      return;
+        !isValidDay(draft.recurrence_end_date) ||
+        draft.recurrence_end_date < date
+      ) {
+        setError(t("repeatEndDateError"));
+        return;
+      }
     }
-    if (!reminder && duplicate && !allowDuplicate) {
+    if (!effectiveReminder && duplicate && !allowDuplicate) {
+      setDuplicateAction(action);
       setConfirmDuplicate(true);
       return;
     }
     setError("");
-    if (reminder) updateMutation.mutate(draft);
-    else createMutation.mutate(draft);
+    setConfirmDuplicate(false);
+    if (effectiveReminder) updateMutation.mutate({ draft, action, session: session.current });
+    else createMutation.mutate({ draft, action, session: session.current });
   };
 
   return (
@@ -176,7 +246,7 @@ export function ReminderDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={t("reminder")}
-      description={reminder ? t("edit") : t("newReminder")}
+      description={effectiveReminder ? t("edit") : t("newReminder")}
       wide
     >
       <form
@@ -219,7 +289,7 @@ export function ReminderDialog({
               name="kind"
               value="DAY"
               checked={draft.kind === "DAY"}
-              disabled={Boolean(reminder)}
+              disabled={Boolean(effectiveReminder)}
               onChange={() => setDraft({ ...draft, kind: "DAY" })}
             />
             {t("dayTask")}
@@ -230,7 +300,7 @@ export function ReminderDialog({
               name="kind"
               value="DATETIME"
               checked={draft.kind === "DATETIME"}
-              disabled={Boolean(reminder)}
+              disabled={Boolean(effectiveReminder)}
               onChange={() => setDraft({ ...draft, kind: "DATETIME" })}
             />
             {t("timedTask")}
@@ -247,17 +317,32 @@ export function ReminderDialog({
             />
           </label>
         ) : (
-          <label className="field">
-            <span>{t("dateTime")}</span>
-            <input
-              type="datetime-local"
-              value={draft.due_at ?? ""}
-              onChange={(event) => setDraft({ ...draft, due_at: event.target.value })}
-              required
-            />
-          </label>
+          <>
+            <label className="field">
+              <span>{t("dateTimeStart")}</span>
+              <input
+                type="datetime-local"
+                name="dateTimeStart"
+                value={draft.due_at ?? ""}
+                onChange={(event) => setDraft({ ...draft, due_at: event.target.value })}
+                required
+              />
+            </label>
+            <label className="field">
+              <span>{t("dateTimeEnd")}</span>
+              <input
+                type="datetime-local"
+                name="dateTimeEnd"
+                value={draft.ends_at ?? ""}
+                onChange={(event) => setDraft({ ...draft, ends_at: event.target.value })}
+                aria-describedby="date-time-help"
+                required
+              />
+              <small id="date-time-help">{t("dateTimeHelp")}</small>
+            </label>
+          </>
         )}
-        {!reminder ? (
+        {!effectiveReminder ? (
           <>
             <label className="check field--wide">
               <input
@@ -280,25 +365,20 @@ export function ReminderDialog({
                   >
                     <option value="DAILY">{t("repeatDaily")}</option>
                     <option value="WEEKDAYS">{t("repeatWeekdays")}</option>
+                    <option value="WEEKLY">{t("repeatWeekly")}</option>
                     <option value="BIWEEKLY">{t("repeatBiweekly")}</option>
                     <option value="MONTHLY">{t("repeatMonthly")}</option>
                   </select>
                 </label>
                 <label className="field">
-                  <span>{t("repeatCount")}</span>
+                  <span>{t("repeatEndDate")}</span>
                   <input
-                    type="number"
-                    min={2}
-                    max={100}
+                    type="date"
+                    min={draft.kind === "DAY" ? draft.due_date ?? undefined : draft.due_at?.slice(0, 10)}
                     required
-                    value={draft.recurrence_count ?? 2}
-                    onChange={(event) => setDraft({
-                      ...draft,
-                      recurrence_count: Number(event.target.value),
-                    })}
-                    aria-describedby="repeat-help"
+                    value={draft.recurrence_end_date ?? ""}
+                    onChange={(event) => setDraft({ ...draft, recurrence_end_date: event.target.value })}
                   />
-                  <small id="repeat-help">{t("repeatHelp")}</small>
                 </label>
               </>
             ) : null}
@@ -371,12 +451,22 @@ export function ReminderDialog({
           <div className="duplicate-warning field--wide" role="alert">
             <strong>{t("duplicateTitle")}</strong>
             <span>{t("duplicateBody")}</span>
-            <button type="button" className="button button--danger" onClick={() => submit(true)}>
+            <button type="button" className="button button--danger" onClick={() => submit(true, duplicateAction)}>
               {t("confirmDuplicate")}
             </button>
           </div>
         ) : null}
         <div className="dialog-actions field--wide">
+          <button
+            type="button"
+            className="icon-button reminder-save-keep-open"
+            aria-label={t("saveWithoutClosing")}
+            title={t("saveWithoutClosing")}
+            disabled={pending || !calendars.length}
+            onClick={() => submit(false, "keep-open")}
+          >
+            <FloppyDisk aria-hidden="true" />
+          </button>
           <button type="button" className="button button--quiet" onClick={() => onOpenChange(false)}>
             {t("cancel")}
           </button>
@@ -385,7 +475,7 @@ export function ReminderDialog({
             className="button button--primary"
             disabled={pending || !calendars.length}
           >
-            {pending ? t("loading") : reminder ? t("save") : t("create")}
+            {pending ? t("loading") : effectiveReminder ? t("save") : t("create")}
           </button>
         </div>
       </form>

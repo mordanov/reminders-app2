@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { contrastColor, currentDateInTimeZone, formatTime, monthWeeks, reminderDateKey, toDateKey } from "../lib/date";
+import { contrastColor, currentDateInTimeZone, formatTimeRange, monthWeeks, reminderDateKey, toDateKey } from "../lib/date";
 import type { Calendar, Locale, Reminder } from "../types";
 
 interface MonthViewProps {
@@ -31,6 +31,14 @@ export function MonthView({ month, reminders, locale, calendars, onDayClick }: M
     for (const r of reminders) {
       const key = reminderDateKey(r);
       (map[key] ??= []).push(r);
+    }
+    for (const dayReminders of Object.values(map)) {
+      dayReminders.sort((a, b) => {
+        if (a.kind !== b.kind) return a.kind === "DAY" ? -1 : 1;
+        return a.kind === "DATETIME"
+          ? String(a.due_at).localeCompare(String(b.due_at))
+          : 0;
+      });
     }
     return map;
   }, [reminders]);
@@ -85,7 +93,7 @@ export function MonthView({ month, reminders, locale, calendars, onDayClick }: M
                         style={cal ? { backgroundColor: cal.color, color: contrastColor(cal.color) } : undefined}
                       >
                         {r.due_at && (
-                          <span className="month-event-time">{formatTime(r.due_at, locale)}</span>
+                          <span className="month-event-time">{r.ends_at ? formatTimeRange(r.due_at, r.ends_at, locale) : ""}</span>
                         )}
                         <span className="month-event-text">{r.text}</span>
                       </div>

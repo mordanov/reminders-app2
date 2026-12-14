@@ -8,9 +8,10 @@ import type {
   HabitTracker,
   MonthData,
   Notebook,
+  NotebookUpdate,
   Preferences,
   Reminder,
-  ReminderDraft,
+  ReminderCreatePayload,
   ReminderSeriesScope,
   Share,
   SearchFilters,
@@ -64,7 +65,7 @@ export interface ApiClient {
   createTag(calendarId: string, name: string): Promise<Tag>;
   week(start: string, calendarIds: string[]): Promise<Week>;
   search(filters: SearchFilters): Promise<Reminder[]>;
-  createReminder(payload: ReminderDraft): Promise<{ items: Reminder[]; warnings: string[] }>;
+  createReminder(payload: ReminderCreatePayload): Promise<{ items: Reminder[]; warnings: string[] }>;
   updateReminder(
     reminder: Reminder,
     payload: Partial<Reminder>,
@@ -90,7 +91,7 @@ export interface ApiClient {
   reorderFloating(ids: string[], versions: Record<string, number>): Promise<FloatingTask[]>;
   notebooks(): Promise<Notebook[]>;
   createNotebook(title: string): Promise<Notebook>;
-  updateNotebook(notebook: Notebook, payload: { title?: string; content?: string }): Promise<Notebook>;
+  updateNotebook(notebook: Notebook, payload: NotebookUpdate): Promise<Notebook>;
   deleteNotebook(notebook: Pick<Notebook, "id" | "version">): Promise<void>;
   month(yearMonth: string, calendarIds: string[]): Promise<MonthData>;
   weekNote(weekStart: string): Promise<WeekNote>;
@@ -127,7 +128,7 @@ export const httpApi: ApiClient = {
     if (!calendarIds.length) {
       return Promise.resolve({
         start,
-        end: toDateKey(addDays(parseDate(start), 5)),
+        end: toDateKey(addDays(parseDate(start), 6)),
         reminders: [],
       });
     }
@@ -142,7 +143,7 @@ export const httpApi: ApiClient = {
     if (filters.calendarId) search.set("calendar_id", filters.calendarId);
     return request(`/search?${search}`);
   },
-  createReminder: (payload: ReminderDraft): Promise<{ items: Reminder[]; warnings: string[] }> =>
+  createReminder: (payload: ReminderCreatePayload): Promise<{ items: Reminder[]; warnings: string[] }> =>
     request("/reminders", { method: "POST", ...body(payload) }),
   updateReminder: (reminder, payload, scope = "single"): Promise<Reminder> =>
     request(`/reminders/${reminder.id}${scope === "future" ? "?scope=future" : ""}`, {
@@ -180,7 +181,7 @@ export const httpApi: ApiClient = {
   notebooks: (): Promise<Notebook[]> => request("/notebooks"),
   createNotebook: (title: string): Promise<Notebook> =>
     request("/notebooks", { method: "POST", ...body({ title }) }),
-  updateNotebook: (notebook: Notebook, payload: { title?: string; content?: string }): Promise<Notebook> =>
+  updateNotebook: (notebook: Notebook, payload: NotebookUpdate): Promise<Notebook> =>
     request(`/notebooks/${notebook.id}`, { method: "PATCH", ...body({ ...payload, version: notebook.version }) }),
   deleteNotebook: (notebook): Promise<void> =>
     request(`/notebooks/${notebook.id}?version=${notebook.version}`, { method: "DELETE" }),

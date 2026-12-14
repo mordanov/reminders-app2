@@ -993,8 +993,9 @@ select:disabled {
   position: relative;
   z-index: 2;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(220px, 1fr));
   gap: 10px;
+  overflow-x: auto;
 }
 
 .day-column {
@@ -1108,6 +1109,36 @@ select:disabled {
   box-shadow: var(--shadow-1);
 }
 
+.reminder-card--has-calendar {
+  padding-right: 27px;
+}
+
+.task-calendar-rail {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  display: flex;
+  width: 18px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 5px 2px;
+  border-left: 1px solid currentColor;
+  border-radius: 0 4px 4px 0;
+  font: 0.62rem/1 system-ui, sans-serif;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  pointer-events: none;
+}
+
+.task-calendar-rail > span {
+  max-height: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .reminder-card--datetime {
   border-left-color: var(--gold);
 }
@@ -1145,6 +1176,7 @@ select:disabled {
   display: flex;
   min-height: 30px;
   align-items: flex-start;
+  flex-wrap: wrap;
   gap: 4px;
   list-style: none;
 }
@@ -1157,7 +1189,17 @@ select:disabled {
   width: 16px;
   min-width: 16px;
   margin-top: 4px;
+  order: 2;
+  margin-left: auto;
   transition: transform 150ms ease;
+}
+
+.task-interval {
+  flex: 0 0 100%;
+  order: 3;
+  font: 0.68rem/1.2 system-ui, sans-serif;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .task-details[open] summary > svg {
@@ -1687,6 +1729,10 @@ select:disabled {
   padding-top: 6px;
 }
 
+.reminder-save-keep-open {
+  margin-right: auto;
+}
+
 .tag-picker {
   position: relative;
 }
@@ -2059,6 +2105,30 @@ select:disabled {
   }
 }
 
+@media (min-width: 761px) {
+  .week-grid .day-column {
+    padding: 52px 10px 17px;
+  }
+
+  .week-grid .day-column__header {
+    width: calc(100% - 12px);
+  }
+
+  .week-grid .reminder-card {
+    grid-template-columns: 29px 29px minmax(0, 1fr);
+  }
+
+  .week-grid .reminder-card > .task-actions {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .week-grid .keyboard-moves {
+    max-width: none;
+  }
+}
+
 @media (max-width: 760px) {
   .topbar {
     flex-wrap: wrap;
@@ -2100,6 +2170,7 @@ select:disabled {
 
   .week-grid {
     grid-template-columns: 1fr;
+    overflow-x: visible;
   }
 
   .day-column {
@@ -2747,3 +2818,57 @@ select:disabled {
     transition-duration: 0.01ms !important;
   }
 }
+
+.notebook-pages-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.notebook-pages {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  gap: 4px;
+}
+
+.notebook-page-item {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+}
+
+.notebook-page, .notebook-page-action, .notebook-page-add {
+  min-height: 36px;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.notebook-page {
+  padding: 6px 8px;
+  border-bottom: 2px solid transparent;
+}
+
+.notebook-page.is-active {
+  border-bottom-color: var(--olive);
+  font-weight: 700;
+}
+
+.notebook-page-action, .notebook-page-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+}
+
+.notebook-page-action:hover, .notebook-page-add:hover:not(:disabled), .notebook-page:hover {
+  background: var(--olive-soft);
+}
+
+.notebook-page-add:disabled { opacity: 0.45; cursor: not-allowed; }
+.notebook-page-input { width: 120px; min-height: 36px; }

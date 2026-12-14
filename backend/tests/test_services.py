@@ -37,8 +37,7 @@ def test_settings_and_accessible_contrast() -> None:
 
 def test_workday_and_timezone_validation() -> None:
     validate_workday(date(2026, 8, 29))
-    with pytest.raises(HTTPException):
-        validate_workday(date(2026, 8, 30))
+    validate_workday(date(2026, 8, 30))
     normalized = normalize_due_at(datetime(2026, 8, 29, 14, tzinfo=UTC), "Europe/Madrid")
     assert normalized.tzinfo == UTC
     with pytest.raises(HTTPException):

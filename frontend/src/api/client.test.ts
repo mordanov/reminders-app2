@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { httpApi, request } from "./client";
-import type { Calendar, Category, FloatingTask, Notebook, Reminder, ReminderDraft } from "../types";
+import type { Calendar, Category, FloatingTask, Notebook, RecurrencePeriod, Reminder, ReminderCreatePayload, ReminderDraft } from "../types";
 
 const calendar: Calendar = {
   id: "calendar-1",
@@ -26,8 +26,10 @@ const reminder: Reminder = {
   text: "Task",
   due_date: "2026-08-24",
   due_at: null,
+  ends_at: null,
   day_order: 0,
   completed: false,
+  recurrence_end_date: null,
   version: 4,
   tag_ids: [],
   created_at: "2026-08-20T00:00:00Z",
@@ -37,6 +39,7 @@ const notebook: Notebook = {
   owner_id: "user-1",
   title: "My Notebook",
   content: "<p>Hello</p>",
+  tabs: [{ id: "00000000-0000-0000-0000-000000000001", title: "Страница 1", content: "<p>Hello</p>", position: 0 }],
   position: 0,
   version: 1,
   created_at: "2026-09-05T00:00:00Z",
@@ -51,20 +54,32 @@ const floating: FloatingTask = {
   position: 0,
   version: 5,
 };
-const draft: ReminderDraft = {
+const draft: ReminderCreatePayload = {
   calendar_id: calendar.id,
   kind: "DAY",
   text: "Task",
   due_date: "2026-08-24",
   due_at: null,
+  ends_at: null,
   completed: false,
   tag_ids: [],
   repeat: false,
-  recurrence_period: null,
-  recurrence_count: null,
 };
 
 describe("HTTP API contract", () => {
+  it("requires recurrence fields only for repeating creation payloads", () => {
+    type Base = Omit<ReminderDraft, "ends_at" | "repeat" | "recurrence_period" | "recurrence_end_date"> & { ends_at?: string | null };
+    type Payload = Base & (
+      | { repeat: false; recurrence_period?: never; recurrence_end_date?: never; recurrence_count?: never }
+      | { repeat: true; recurrence_period: RecurrencePeriod; recurrence_end_date: string; recurrence_count?: never }
+    );
+    expectTypeOf<Parameters<typeof httpApi.createReminder>[0]>().toEqualTypeOf<Payload>();
+    type MissingEndDate = Base & { repeat: true; recurrence_period: RecurrencePeriod };
+    type LegacyCount = Base & { repeat: true; recurrence_period: RecurrencePeriod; recurrence_count: number };
+    expectTypeOf<MissingEndDate>().not.toMatchTypeOf<ReminderCreatePayload>();
+    expectTypeOf<LegacyCount>().not.toMatchTypeOf<ReminderCreatePayload>();
+  });
+
   const fetchMock = vi.fn();
 
   beforeEach(() => {
@@ -116,7 +131,11 @@ describe("HTTP API contract", () => {
     await httpApi.reorderFloating([floating.id], { [floating.id]: floating.version });
     await httpApi.notebooks();
     await httpApi.createNotebook("My Notebook");
-    await httpApi.updateNotebook(notebook, { title: "Updated", content: "<p>hi</p>" });
+    await httpApi.updateNotebook(notebook, {
+      title: "Updated",
+      content: "<p>hi</p>",
+      tabs: notebook.tabs,
+    });
     await httpApi.deleteNotebook(notebook);
     await httpApi.month("2026-09", [calendar.id]);
     await httpApi.weekNote("2026-09-01");
@@ -137,12 +156,17 @@ describe("HTTP API contract", () => {
     expect(calls).toContainEqual(["/api/months/2026-09?calendar_ids=calendar-1", "GET", undefined]);
     expect(calls).toContainEqual(["/api/week-notes/2026-09-01", "GET", undefined]);
     expect(calls).toContainEqual(["/api/week-notes/2026-09-01", "PUT", JSON.stringify({ content: "Test note" })]);
+    expect(calls).toContainEqual([
+      "/api/notebooks/notebook-1",
+      "PATCH",
+      JSON.stringify({ title: "Updated", content: "<p>hi</p>", tabs: notebook.tabs, version: notebook.version }),
+    ]);
   });
 
   it("does not turn an empty calendar selection into backend 'all calendars'", async () => {
     await expect(httpApi.week("2026-08-24", [])).resolves.toEqual({
       start: "2026-08-24",
-      end: "2026-08-29",
+      end: "2026-08-30",
       reminders: [],
     });
     expect(fetchMock).not.toHaveBeenCalled();

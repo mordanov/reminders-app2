@@ -40,7 +40,7 @@ describe("date utilities", () => {
     expect(toDateKey(addWeeks(date, 1))).toBe("2026-08-31");
     expect(visibleDays("2026-08-24").map(toDateKey)).toEqual([
       "2026-08-24", "2026-08-25", "2026-08-26",
-      "2026-08-27", "2026-08-28", "2026-08-29",
+      "2026-08-27", "2026-08-28", "2026-08-29", "2026-08-30",
     ]);
     expect(compareDateKeys("2026-08-26", "2026-08-24")).toBe(2);
   });
@@ -69,8 +69,10 @@ describe("date utilities", () => {
       text: "Task",
       due_date: "2026-08-24",
       due_at: null,
+      ends_at: null,
       day_order: 0,
       completed: false,
+      recurrence_end_date: null,
       version: 1,
       tag_ids: [],
       created_at: "2026-08-20T10:00:00Z",
@@ -133,13 +135,15 @@ describe("date utilities", () => {
   });
 
   it("provides localized labels and input values", () => {
-    expect(formatWeekRange("2026-08-24", "en")).toContain("August");
+    expect(formatWeekRange("2026-08-24", "en")).toBe("August 24 — August 30, 2026");
     expect(formatDay(parseDate("2026-08-24"), "en").weekday.toLowerCase()).toBe("monday");
     expect(formatTime("2026-08-24T09:15:00Z", "en")).toMatch(/11:15/);
     expect(localDateTimeValue(null)).toBe("");
     vi.stubEnv("TZ", "UTC");
     expect(localDateTimeValue("2026-08-24T09:15:00Z")).toBe("2026-08-24T11:15");
     expect(zonedDateTimeToIso("2026-08-24T11:15")).toBe("2026-08-24T09:15:00.000Z");
+    expect(zonedDateTimeToIso("2026-10-25T02:30", "Europe/Madrid")).toBe("2026-10-25T01:30:00.000Z");
+    expect(zonedDateTimeToIso("2026-10-25T02:30", "Europe/Madrid", "earlier")).toBe("2026-10-25T00:30:00.000Z");
     expect(() => zonedDateTimeToIso("invalid")).toThrow(RangeError);
     expect(() =>
       zonedDateTimeToIso("2026-03-27T02:30", "Asia/Jerusalem"),

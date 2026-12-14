@@ -60,7 +60,7 @@ export function addWeeks(date: Date, amount: number): Date {
 
 export function visibleDays(weekStart: string): Date[] {
   const start = parseDate(weekStart);
-  return Array.from({ length: 6 }, (_, index) => addDays(start, index));
+  return Array.from({ length: 7 }, (_, index) => addDays(start, index));
 }
 
 export function localDateTimeValue(
@@ -75,14 +75,16 @@ export function localDateTimeValue(
 export function zonedDateTimeToIso(
   value: string,
   timeZone = APP_TIME_ZONE,
+  ambiguousTime: "earlier" | "later" = "later",
 ): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
   if (!match) throw new RangeError("Invalid local date-time");
   const [, year, month, day, hour, minute] = match.map(Number);
   const wallClock = Date.UTC(year, month - 1, day, hour, minute);
-  let instant = wallClock;
-  for (let iteration = 0; iteration < 2; iteration += 1) {
-    const parts = zonedParts(new Date(instant), timeZone);
+  const offsets = new Set<number>();
+  for (const distance of [-dayMs, 0, dayMs]) {
+    const probe = new Date(wallClock + distance);
+    const parts = zonedParts(probe, timeZone);
     const represented = Date.UTC(
       Number(parts.year),
       Number(parts.month) - 1,
@@ -91,22 +93,24 @@ export function zonedDateTimeToIso(
       Number(parts.minute),
       Number(parts.second),
     );
-    instant += wallClock - represented;
+    offsets.add(represented - probe.getTime());
   }
-  const result = new Date(instant);
-  const roundTrip = zonedParts(result, timeZone);
-  const expected = [year, month, day, hour, minute];
-  const actual = [
-    roundTrip.year,
-    roundTrip.month,
-    roundTrip.day,
-    roundTrip.hour,
-    roundTrip.minute,
-  ].map(Number);
-  if (actual.some((part, index) => part !== expected[index])) {
+  const candidates = [...offsets]
+    .map((offset) => wallClock - offset)
+    .filter((instant) => {
+      const parts = zonedParts(new Date(instant), timeZone);
+      return [year, month, day, hour, minute].every((part, index) =>
+        Number([parts.year, parts.month, parts.day, parts.hour, parts.minute][index]) === part,
+      );
+    })
+    .sort((left, right) => left - right);
+  if (candidates.length === 0) {
     throw new RangeError("Local date-time does not exist in the application timezone");
   }
-  return result.toISOString();
+  const instant = ambiguousTime === "earlier"
+    ? candidates[0]
+    : candidates[candidates.length - 1];
+  return new Date(instant).toISOString();
 }
 
 export function reminderDateKey(reminder: Reminder): string {
@@ -120,7 +124,7 @@ export function reminderDateKey(reminder: Reminder): string {
 
 export function formatWeekRange(weekStart: string, locale: Locale): string {
   const start = parseDate(weekStart);
-  const end = addDays(start, 5);
+  const end = addDays(start, 6);
   const format = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" });
   return `${format.format(start)} — ${format.format(end)}, ${end.getFullYear()}`;
 }
@@ -137,7 +141,12 @@ export function formatTime(iso: string, locale: Locale): string {
     timeZone: APP_TIME_ZONE,
     hour: "2-digit",
     minute: "2-digit",
+    hourCycle: "h23",
   }).format(new Date(iso));
+}
+
+export function formatTimeRange(start: string, end: string, locale: Locale): string {
+  return `${formatTime(start, locale)}–${formatTime(end, locale)}`;
 }
 
 export function isValidWeek(value: string | null): value is string {

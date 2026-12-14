@@ -1,4 +1,6 @@
-import { addDays, parseDate, reminderDateKey, toDateKey } from "../lib/date";
+import { APP_TIME_ZONE, addDays, contrastColor, localDateTimeValue, parseDate, reminderDateKey, toDateKey, zonedDateTimeToIso } from "../lib/date";
+import { recurrenceDatesThrough } from "../lib/recurrence";
+import { ApiError } from "../types";
 import type {
   Calendar,
   Category,
@@ -8,11 +10,12 @@ import type {
   Locale,
   MonthData,
   Notebook,
+  NotebookTab,
+  NotebookUpdate,
   Preferences,
   Reminder,
-  ReminderDraft,
+  ReminderCreatePayload,
   ReminderSeriesScope,
-  RecurrencePeriod,
   SearchFilters,
   Share,
   ShoppingList,
@@ -53,35 +56,51 @@ function uid(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function recurrenceDate(value: Date, period: RecurrencePeriod, occurrence: number): Date {
-  const result = new Date(value);
-  if (period === "MONTHLY") {
-    const day = result.getDate();
-    result.setDate(1);
-    result.setMonth(result.getMonth() + occurrence);
-    const lastDay = new Date(result.getFullYear(), result.getMonth() + 1, 0).getDate();
-    result.setDate(Math.min(day, lastDay));
-  } else if (period === "BIWEEKLY") {
-    result.setDate(result.getDate() + occurrence * 14);
-  } else {
-    let remaining = occurrence;
-    while (remaining > 0) {
-      result.setDate(result.getDate() + 1);
-      if (
-        (period === "DAILY" && result.getDay() !== 0) ||
-        (period === "WEEKDAYS" && result.getDay() >= 1 && result.getDay() <= 5)
-      ) {
-        remaining -= 1;
-      }
-    }
-  }
-  if (result.getDay() === 0) result.setDate(result.getDate() + 1);
-  return result;
+let fallbackTabIdCounter = 0;
+
+function notebookTabId(): string {
+  const randomUUID = globalThis.crypto?.randomUUID;
+  if (typeof randomUUID === "function") return randomUUID.call(globalThis.crypto);
+  fallbackTabIdCounter += 1;
+  const suffix = fallbackTabIdCounter.toString(16).padStart(12, "0").slice(-12);
+  return `00000000-0000-4000-8000-${suffix}`;
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
 }
 
 function calendarDayNumber(value: string): number {
   const [year, month, day] = value.split("-").map(Number);
   return Date.UTC(year, month - 1, day) / 86_400_000;
+}
+
+function normalizeNotebookTabs(tabs: NotebookTab[]): NotebookTab[] {
+  if (!Array.isArray(tabs) || tabs.length < 1 || tabs.length > 20) {
+    throw new ApiError(422, "notebook must contain between 1 and 20 tabs");
+  }
+  const ordered = [...tabs].sort((left, right) => left.position - right.position);
+  if (
+    new Set(ordered.map((tab) => tab.id)).size !== ordered.length ||
+    ordered.some((tab, position) =>
+      typeof tab.id !== "string" || !isUuid(tab.id) ||
+      typeof tab.title !== "string" || tab.title.length < 1 || tab.title.length > 100 ||
+      typeof tab.content !== "string" ||
+      !Number.isInteger(tab.position) || tab.position !== position
+    )
+  ) {
+    throw new ApiError(422, "notebook tabs require unique IDs, valid titles, and contiguous positions");
+  }
+  return ordered;
+}
+
+function validateInterval(start: string | null | undefined, end: string | null | undefined): void {
+  const offset = /(?:Z|[+-]\d{2}:?\d{2})$/i;
+  if (!start || !end || !offset.test(start) || !offset.test(end) ||
+      !Number.isFinite(Date.parse(start)) || !Number.isFinite(Date.parse(end)) ||
+      Date.parse(end) <= Date.parse(start)) {
+    throw new ApiError(422, "DATETIME reminders require an end after the start with explicit offsets");
+  }
 }
 
 function initialState(): DemoState {
@@ -112,8 +131,10 @@ function initialState(): DemoState {
       text: "Подготовить план недели и выбрать три главных результата",
       due_date: day(0),
       due_at: null,
+      ends_at: null,
       day_order: 0,
       completed: false,
+      recurrence_end_date: null,
       version: 1,
       tag_ids: ["tag-focus"],
       created_at: now.toISOString(),
@@ -125,8 +146,10 @@ function initialState(): DemoState {
       text: "Заказать продукты к ужину",
       due_date: day(0),
       due_at: null,
+      ends_at: null,
       day_order: 1,
       completed: true,
+      recurrence_end_date: null,
       version: 1,
       tag_ids: ["tag-home"],
       created_at: now.toISOString(),
@@ -138,8 +161,10 @@ function initialState(): DemoState {
       text: "Еженедельная встреча команды",
       due_date: null,
       due_at: timed(1, 11),
+      ends_at: timed(1, 12),
       day_order: null,
       completed: false,
+      recurrence_end_date: null,
       version: 1,
       tag_ids: ["tag-meeting"],
       created_at: now.toISOString(),
@@ -151,8 +176,10 @@ function initialState(): DemoState {
       text: "Согласовать маршрут выходного дня",
       due_date: day(4),
       due_at: null,
+      ends_at: null,
       day_order: 0,
       completed: false,
+      recurrence_end_date: null,
       version: 1,
       tag_ids: [],
       created_at: now.toISOString(),
@@ -164,8 +191,10 @@ function initialState(): DemoState {
       text: "Забрать заказ",
       due_date: null,
       due_at: timed(5, 13),
+      ends_at: timed(5, 14),
       day_order: null,
       completed: false,
+      recurrence_end_date: null,
       version: 1,
       tag_ids: ["tag-home"],
       created_at: now.toISOString(),
@@ -178,7 +207,7 @@ function initialState(): DemoState {
         owner_id: user.id,
         name: "Работа",
         color: "#556B58",
-        text_color: "#FFFFFF",
+        text_color: contrastColor("#556B58"),
         version: 1,
         is_owner: true,
       },
@@ -187,7 +216,7 @@ function initialState(): DemoState {
         owner_id: user.id,
         name: "Личное",
         color: "#925B35",
-        text_color: "#FFFFFF",
+        text_color: contrastColor("#925B35"),
         version: 1,
         is_owner: true,
       },
@@ -196,7 +225,7 @@ function initialState(): DemoState {
         owner_id: "user-alex",
         name: "Семейный",
         color: "#6F6288",
-        text_color: "#FFFFFF",
+        text_color: contrastColor("#6F6288"),
         version: 1,
         is_owner: false,
       },
@@ -232,7 +261,16 @@ const storageKey = "reminders2-demo-state-v2";
 function load(): DemoState {
   try {
     const stored = localStorage.getItem(storageKey);
-    return stored ? (JSON.parse(stored) as DemoState) : initialState();
+    if (!stored) return initialState();
+    const loaded = JSON.parse(stored) as DemoState;
+    loaded.reminders = loaded.reminders.map((item) => item.kind === "DATETIME" && item.due_at && !item.ends_at
+      ? { ...item, ends_at: new Date(new Date(item.due_at).getTime() + 3_600_000).toISOString() }
+      : item);
+    loaded.notebooks = (loaded.notebooks ?? []).map((notebook) => ({
+      ...notebook,
+      tabs: notebook.tabs ?? [{ id: notebookTabId(), title: "Страница 1", content: notebook.content, position: 0 }],
+    }));
+    return loaded;
   } catch {
     return initialState();
   }
@@ -249,6 +287,7 @@ export function resetDemoState(): void {
   state.floating = fresh.floating;
   state.tags = fresh.tags;
   state.shares = fresh.shares;
+  state.notebooks = fresh.notebooks;
   save();
 }
 
@@ -285,7 +324,7 @@ export const demoApi = {
       owner_id: user.id,
       name: payload.name,
       color: payload.color,
-      text_color: "#FFFFFF",
+      text_color: contrastColor(payload.color),
       version: 1,
       is_owner: true,
     };
@@ -295,7 +334,12 @@ export const demoApi = {
   },
   async updateCalendar(calendar: Calendar, payload: Pick<Calendar, "name" | "color">): Promise<Calendar> {
     const index = state.calendars.findIndex((item) => item.id === calendar.id);
-    state.calendars[index] = { ...state.calendars[index], ...payload, version: state.calendars[index].version + 1 };
+    state.calendars[index] = {
+      ...state.calendars[index],
+      ...payload,
+      text_color: contrastColor(payload.color),
+      version: state.calendars[index].version + 1,
+    };
     save();
     return clone(state.calendars[index]);
   },
@@ -331,7 +375,7 @@ export const demoApi = {
   },
   async week(start: string, calendarIds: string[]): Promise<Week> {
     const endDate = new Date(`${start}T00:00:00`);
-    endDate.setDate(endDate.getDate() + 5);
+    endDate.setDate(endDate.getDate() + 6);
     const end = toDateKey(endDate);
     return {
       start,
@@ -354,19 +398,35 @@ export const demoApi = {
       (!filters.tag || item.tag_ids.some((id) => tagIds.includes(id))),
     ));
   },
-  async createReminder(payload: ReminderDraft): Promise<{ items: Reminder[]; warnings: string[] }> {
+  async createReminder(payload: ReminderCreatePayload): Promise<{ items: Reminder[]; warnings: string[] }> {
     const warnings: string[] = [];
-    const count = payload.repeat ? payload.recurrence_count ?? 2 : 1;
+    if (payload.kind === "DATETIME") {
+      validateInterval(payload.due_at, payload.ends_at);
+    } else if (payload.ends_at != null) {
+      throw new ApiError(422, "DAY reminders forbid ends_at");
+    }
+    const startDate = payload.kind === "DAY"
+      ? payload.due_date
+      : payload.due_at ? localDateTimeValue(payload.due_at).slice(0, 10) : null;
+    if (!startDate) throw new ApiError(422, "a due date or time is required");
+    const period = payload.repeat ? payload.recurrence_period : null;
+    const occurrenceDates = payload.repeat
+      ? recurrenceDatesThrough(startDate, payload.recurrence_period, payload.recurrence_end_date)
+      : [startDate];
+    const count = occurrenceDates.length;
     const seriesId = payload.repeat ? uid("series") : null;
-    const items = Array.from({ length: count }, (_, offset) => {
-      const period = payload.recurrence_period ?? "DAILY";
-      const date = payload.due_date
-        ? recurrenceDate(new Date(`${payload.due_date}T00:00:00`), period, offset)
+    const wallClock = payload.kind === "DATETIME" && payload.due_at
+      ? localDateTimeValue(payload.due_at).slice(11)
+      : null;
+    const endWall = payload.ends_at ? localDateTimeValue(payload.ends_at) : null;
+    const endDayOffset = endWall ? calendarDayNumber(endWall.slice(0, 10)) - calendarDayNumber(startDate) : 0;
+    const items = occurrenceDates.map((occurrenceDate, offset) => {
+      const dueDate = payload.kind === "DAY" ? occurrenceDate : null;
+      const dueAt = wallClock
+        ? occurrenceDate === startDate && payload.due_at
+          ? new Date(payload.due_at).toISOString()
+          : zonedDateTimeToIso(`${occurrenceDate}T${wallClock}`, APP_TIME_ZONE, "earlier")
         : null;
-      const dueAt = payload.due_at
-        ? recurrenceDate(new Date(payload.due_at), period, offset).toISOString()
-        : null;
-      const dueDate = date ? toDateKey(date) : null;
       if (state.reminders.some((item) => item.calendar_id === payload.calendar_id && item.text === payload.text && item.due_date === dueDate && item.due_at === dueAt)) {
         warnings.push(`duplicate allowed for occurrence ${offset + 1}`);
       }
@@ -377,32 +437,52 @@ export const demoApi = {
         text: payload.text,
         due_date: dueDate,
         due_at: dueAt,
+        ends_at: endWall
+          ? occurrenceDate === startDate && payload.ends_at
+            ? new Date(payload.ends_at).toISOString()
+            : zonedDateTimeToIso(`${toDateKey(addDays(parseDate(occurrenceDate), endDayOffset))}T${endWall.slice(11)}`, APP_TIME_ZONE, "earlier")
+          : null,
         day_order: payload.kind === "DAY" ? state.reminders.filter((item) => item.due_date === dueDate).length : null,
         completed: payload.completed,
         series_id: seriesId,
-        recurrence_period: payload.repeat ? period : null,
+        recurrence_period: period,
         recurrence_index: payload.repeat ? offset : null,
         recurrence_count: payload.repeat ? count : null,
+        recurrence_end_date: payload.repeat ? payload.recurrence_end_date : null,
         version: 1,
         tag_ids: payload.tag_ids,
         created_at: new Date().toISOString(),
       } satisfies Reminder;
     });
+    items.forEach((item) => {
+      if (item.kind === "DATETIME") validateInterval(item.due_at, item.ends_at);
+    });
     state.reminders.push(...items);
     save();
     return clone({ items, warnings });
   },
+
   async updateReminder(
     reminder: Reminder,
     payload: Partial<Reminder>,
     scope: ReminderSeriesScope = "single",
   ): Promise<Reminder> {
     const index = state.reminders.findIndex((item) => item.id === reminder.id);
+    const hasStart = Object.hasOwn(payload, "due_at");
+    const hasEnd = Object.hasOwn(payload, "ends_at");
+    if (hasStart !== hasEnd) throw new ApiError(422, "due_at and ends_at must be provided together");
+    if (hasStart) {
+      if (reminder.kind !== "DATETIME") throw new ApiError(422, "DAY reminders forbid timed intervals");
+      validateInterval(payload.due_at, payload.ends_at);
+    }
     const dateDelta = payload.due_date && reminder.due_date
       ? calendarDayNumber(payload.due_date) - calendarDayNumber(reminder.due_date)
       : 0;
     const timeDelta = payload.due_at && reminder.due_at
       ? new Date(payload.due_at).getTime() - new Date(reminder.due_at).getTime()
+      : 0;
+    const endDelta = payload.ends_at && reminder.ends_at
+      ? new Date(payload.ends_at).getTime() - new Date(reminder.ends_at).getTime()
       : 0;
     const targets = scope === "future" && reminder.series_id
       ? state.reminders.filter((item) =>
@@ -410,16 +490,21 @@ export const demoApi = {
           (item.recurrence_index ?? 0) >= (reminder.recurrence_index ?? 0)
         )
       : [state.reminders[index]];
-    targets.forEach((item) => {
+    const updates = targets.map((item) => {
       const next = { ...payload };
       if (dateDelta && item.due_date) {
         next.due_date = toDateKey(addDays(parseDate(item.due_date), dateDelta));
       }
-      if (timeDelta && item.due_at) {
+      if (payload.ends_at && item.ends_at) {
+        next.ends_at = new Date(new Date(item.ends_at).getTime() + endDelta).toISOString();
+      }
+      if (payload.due_at && item.due_at) {
         next.due_at = new Date(new Date(item.due_at).getTime() + timeDelta).toISOString();
       }
-      Object.assign(item, next, { version: item.version + 1 });
+      if (hasStart) validateInterval(next.due_at, next.ends_at);
+      return { item, next };
     });
+    updates.forEach(({ item, next }) => Object.assign(item, next, { version: item.version + 1 }));
     save();
     return clone(state.reminders[index]);
   },
@@ -533,6 +618,7 @@ export const demoApi = {
       owner_id: user.id,
       title,
       content: "",
+      tabs: [{ id: notebookTabId(), title: "Страница 1", content: "", position: 0 }],
       position: (state.notebooks ?? []).length,
       version: 1,
       created_at: new Date().toISOString(),
@@ -542,11 +628,19 @@ export const demoApi = {
     save();
     return clone(notebook);
   },
-  async updateNotebook(notebook: Notebook, payload: { title?: string; content?: string }): Promise<Notebook> {
+  async updateNotebook(notebook: Notebook, payload: NotebookUpdate): Promise<Notebook> {
     const item = (state.notebooks ?? []).find((n) => n.id === notebook.id);
     if (!item) throw new Error("notebook not found");
+    if (item.version !== notebook.version) throw new ApiError(409, "stale notebook version");
+    const tabs = payload.tabs === undefined ? undefined : normalizeNotebookTabs(payload.tabs);
     if (payload.title !== undefined) item.title = payload.title;
-    if (payload.content !== undefined) item.content = payload.content;
+    if (tabs !== undefined) {
+      item.tabs = tabs;
+      item.content = item.tabs[0].content;
+    } else if (payload.content !== undefined) {
+      item.content = payload.content;
+      item.tabs[0].content = payload.content;
+    }
     item.version += 1;
     item.updated_at = new Date().toISOString();
     save();

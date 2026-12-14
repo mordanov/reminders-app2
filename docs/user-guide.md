@@ -9,10 +9,10 @@ Basic Auth credentials to switch users.
 
 ## Weekly planner
 
-The planner shows Monday through Saturday. Sunday reminders cannot be created. Use the
-previous, next, and today controls to move between weeks, or open the date picker to
-jump to a week. The selected week is part of the URL, so refreshes and bookmarks retain
-it. Past weeks remain editable.
+The weekly planner shows a full Monday-through-Sunday calendar week. Sunday is a normal
+schedulable day, and reminders are not excluded from that final column. Use the previous,
+next, and today controls to move between weeks, or open the date picker to jump to a week.
+The selected week is part of the URL, so refreshes and bookmarks retain it. Past weeks remain editable.
 
 Select one or more calendar buttons on the left. Each reminder uses its calendar's text
 color. Hover or open a reminder to see its calendar name. Deselecting every calendar
@@ -22,7 +22,7 @@ text and tag filters reset when the page reloads.
 Each day lists:
 
 1. **Day reminders** at the top, in a saved manual order.
-2. **Timed reminders** below, ordered by 24-hour time and then creation time.
+2. **Timed reminders** below, ordered by their start time.
 
 Completed items remain in place with subdued, struck-through text.
 
@@ -30,15 +30,20 @@ Completed items remain in place with subdued, struck-through text.
 
 Activate a day card's add control to open the reminder dialog.
 
-- Choose **day** for a date-only task or **timed** for an exact date and time.
+- Choose **day** for a date-only task or **timed** for an interval with a required start
+  date and time and end date and time. The end must be later than the start. Timed
+  reminders display as `HH:mm–HH:mm` in the day, week, and month views.
 - Enter up to 2,000 characters.
 - Add up to 10 tags. Tags are shared within the selected calendar and autocomplete as
   you type.
-- Turn on **Repeat** to create 2 through 100 occurrences, including the original.
-  Supported periods are every day, working days, every two weeks, and every month.
-  Daily and monthly dates that would fall on Sunday move to Monday because the planner
-  intentionally shows Monday through Saturday. Working days repeat Monday through
-  Friday.
+- Turn on **Repeat**, choose a period, and select **Repeat until**. The end date is
+  inclusive, and the series can contain up to 1,000 occurrences. Supported periods are
+  daily, weekdays, weekly, every two weeks, and monthly. Daily and weekly series
+  include Sundays, while weekdays include only Monday through Friday (a weekend start
+  advances to Monday). The weekly planner still displays Sunday as the last day of every
+  Monday-to-Sunday week. Monthly repeats use the
+  same day of the month where possible, or the month's last day otherwise. The end date
+  must be on or after the first occurrence.
 
 The application warns about an exact duplicate but allows you to confirm it. Open any
 reminder to read long text or edit, complete, move, or delete it. Moving a reminder to

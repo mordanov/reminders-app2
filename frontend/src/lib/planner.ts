@@ -14,7 +14,7 @@ function moveItem<T>(items: T[], from: number, to: number): T[] {
 }
 
 export function filterWeekReminders(source: Reminder[], selectedIds: string[], start: string): Reminder[] {
-  const end = toDateKey(addDays(parseDate(start), 5));
+  const end = toDateKey(addDays(parseDate(start), 6));
   return source.filter((reminder) => {
     const date = reminderDateKey(reminder);
     return selectedIds.includes(reminder.calendar_id) && date >= start && date <= end;
@@ -111,7 +111,7 @@ export function moveDayByKeyboard(
     next[sourceIndex].reminders = [...moved.map((item, index) => ({ ...item, day_order: index })), ...timed];
   } else {
     const targetColumn = direction === "previous" ? sourceIndex - 1 : sourceIndex + 1;
-    if (targetColumn < 0 || targetColumn > 5) return null;
+    if (targetColumn < 0 || targetColumn >= columns.length) return null;
     next[sourceIndex].reminders = next[sourceIndex].reminders.filter((item) => item.id !== reminder.id);
     const targetDays = next[targetColumn].reminders.filter((item) => item.kind === "DAY");
     const timed = next[targetColumn].reminders.filter((item) => item.kind === "DATETIME");

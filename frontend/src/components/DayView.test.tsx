@@ -22,8 +22,10 @@ const dayReminder: Reminder = {
   text: "All-day task",
   due_date: "2026-09-07",
   due_at: null,
+  ends_at: null,
   day_order: 0,
   completed: false,
+  recurrence_end_date: null,
   version: 1,
   tag_ids: [],
   created_at: "2026-09-01T00:00:00Z",
@@ -37,8 +39,10 @@ const timedReminder: Reminder = {
   text: "Timed meeting",
   due_date: null,
   due_at: "2026-09-07T10:00:00Z",
+  ends_at: "2026-09-07T12:00:00Z",
   day_order: null,
   completed: false,
+  recurrence_end_date: null,
   version: 1,
   tag_ids: [],
   created_at: "2026-09-01T00:00:00Z",
@@ -86,6 +90,13 @@ describe("DayView", () => {
     expect(slots).toHaveTextContent("Timed meeting");
     // all-day section is not rendered when there are no DAY reminders
     expect(container.querySelector(".day-view-allday")).toBeNull();
+  });
+
+  it("shows the timed interval in the slot keyed by its start", () => {
+    const { container } = renderDayView([timedReminder]);
+    const slot = [...container.querySelectorAll(".day-view-slot")].find((item) => item.querySelector(".day-view-time-label")?.textContent === "12:00");
+    expect(slot).toHaveTextContent("Timed meeting");
+    expect(slot).toHaveTextContent("12:00–14:00");
   });
 
   it("calls onToggle, onEdit, and onDelete when action buttons are clicked", async () => {

@@ -76,6 +76,7 @@ from app.services import (
     audit,
     copy_tags_for_calendar_move,
     normalize_due_at,
+    recurrence_dates_through,
     recurrence_due_at,
     recurrence_due_date,
     reminder_tag_ids,
@@ -106,7 +107,17 @@ async def publish(request: Request, event_type: str, entity_id: uuid.UUID | str)
 async def reminder_outputs(session: AsyncSession, reminders: list[Reminder]) -> list[ReminderOut]:
     tags = await reminder_tag_ids(session, [item.id for item in reminders])
     return [
-        ReminderOut.model_validate(item).model_copy(update={"tag_ids": tags[item.id]})
+        ReminderOut.model_validate(item).model_copy(
+            update={
+                "tag_ids": tags[item.id],
+                "due_at": item.due_at.replace(tzinfo=UTC)
+                if item.due_at and item.due_at.tzinfo is None
+                else item.due_at,
+                "ends_at": item.ends_at.replace(tzinfo=UTC)
+                if item.ends_at and item.ends_at.tzinfo is None
+                else item.ends_at,
+            }
+        )
         for item in reminders
     ]
 
@@ -428,32 +439,58 @@ async def create_reminders(
     else:
         assert payload.due_at is not None
         base_date = (
-            normalize_due_at(payload.due_at, settings.app_timezone)
+            normalize_due_at(payload.due_at, settings.app_timezone, allow_sunday=payload.repeat)
             .astimezone(ZoneInfo(settings.app_timezone))
             .date()
         )
-    validate_workday(base_date)
+    if not payload.repeat:
+        validate_workday(base_date)
     items: list[Reminder] = []
     warnings: list[str] = []
     recurring = payload.repeat or payload.weekly_count > 1
     recurrence_period = payload.recurrence_period or RecurrencePeriod.WEEKLY
-    if payload.repeat:
-        assert payload.recurrence_count is not None
-        occurrence_count = payload.recurrence_count
+    if payload.repeat and payload.recurrence_end_date is not None:
+        occurrence_dates = recurrence_dates_through(
+            base_date, recurrence_period, payload.recurrence_end_date
+        )
     else:
-        occurrence_count = payload.weekly_count
+        count = payload.recurrence_count if payload.repeat else payload.weekly_count
+        assert count is not None
+        occurrence_dates = [
+            recurrence_due_date(base_date, recurrence_period, offset) for offset in range(count)
+        ]
+    occurrence_count = len(occurrence_dates)
+    end_date = (payload.recurrence_end_date or occurrence_dates[-1]) if recurring else None
+    due_times: list[datetime] = []
+    end_times: list[datetime] = []
+    if payload.due_at is not None and payload.ends_at is not None:
+        start = normalize_due_at(payload.due_at, settings.app_timezone, allow_sunday=payload.repeat)
+        end = normalize_due_at(payload.ends_at, settings.app_timezone, allow_sunday=True)
+        if end <= start:
+            raise HTTPException(422, "ends_at must be after due_at")
+        due_times = [
+            start
+            if offset == 0 and occurrence_date == base_date
+            else recurrence_due_at(start, recurrence_period, offset, settings.app_timezone)
+            for offset, occurrence_date in enumerate(occurrence_dates)
+        ]
+        end_times = [
+            end
+            if offset == 0 and occurrence_date == base_date
+            else recurrence_due_at(
+                end,
+                RecurrencePeriod.DAILY,
+                (occurrence_date - base_date).days,
+                settings.app_timezone,
+            )
+            for offset, occurrence_date in enumerate(occurrence_dates)
+        ]
+        if any(end <= start for start, end in zip(due_times, end_times, strict=True)):
+            raise HTTPException(422, "ends_at must be after due_at for every occurrence")
     series_id = uuid.uuid4() if recurring else None
-    for offset in range(occurrence_count):
-        due_date = (
-            recurrence_due_date(payload.due_date, recurrence_period, offset)
-            if payload.due_date
-            else None
-        )
-        due_at = (
-            recurrence_due_at(payload.due_at, recurrence_period, offset, settings.app_timezone)
-            if payload.due_at
-            else None
-        )
+    for offset, occurrence_date in enumerate(occurrence_dates):
+        due_date = occurrence_date if payload.due_date else None
+        due_at = due_times[offset] if due_times else None
         duplicate = await session.scalar(
             select(Reminder.id).where(
                 Reminder.calendar_id == payload.calendar_id,
@@ -482,12 +519,14 @@ async def create_reminders(
             text=payload.text,
             due_date=due_date,
             due_at=due_at,
+            ends_at=end_times[offset] if end_times else None,
             day_order=day_order,
             completed=payload.completed,
             series_id=series_id,
             recurrence_period=recurrence_period if recurring else None,
             recurrence_index=offset if recurring else None,
             recurrence_count=occurrence_count if recurring else None,
+            recurrence_end_date=end_date,
         )
         session.add(item)
         await session.flush()
@@ -538,6 +577,7 @@ async def update_reminder(
         )
     original_due_date = reminder.due_date
     original_due_at = reminder.due_at
+    original_ends_at = reminder.ends_at
     target_calendar_id = payload.calendar_id or reminder.calendar_id
     calendar_changed = target_calendar_id != reminder.calendar_id
     if calendar_changed:
@@ -548,7 +588,9 @@ async def update_reminder(
         else None
     )
     time_delta = (
-        normalize_due_at(payload.due_at, settings.app_timezone)
+        normalize_due_at(
+            payload.due_at, settings.app_timezone, allow_sunday=reminder.series_id is not None
+        )
         - (
             original_due_at.replace(tzinfo=UTC)
             if original_due_at.tzinfo is None
@@ -557,9 +599,28 @@ async def update_reminder(
         if payload.due_at is not None and original_due_at is not None
         else None
     )
+    end_delta = (
+        normalize_due_at(payload.ends_at, settings.app_timezone, allow_sunday=True)
+        - (
+            original_ends_at.replace(tzinfo=UTC)
+            if original_ends_at.tzinfo is None
+            else original_ends_at
+        )
+        if payload.ends_at is not None and original_ends_at is not None
+        else None
+    )
+    if payload.due_at is not None and payload.ends_at is not None:
+        start = normalize_due_at(
+            payload.due_at, settings.app_timezone, allow_sunday=reminder.series_id is not None
+        )
+        end = normalize_due_at(payload.ends_at, settings.app_timezone, allow_sunday=True)
+        if end <= start:
+            raise HTTPException(422, "ends_at must be after due_at")
     for item in targets:
         await require_calendar_access(session, item.calendar_id, user.id)
-        if item.kind == ReminderKind.DAY and payload.due_at is not None:
+        if item.kind == ReminderKind.DAY and (
+            payload.due_at is not None or payload.ends_at is not None
+        ):
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_CONTENT, "DAY reminder forbids due_at"
             )
@@ -581,7 +642,8 @@ async def update_reminder(
             else item.due_date
         )
         if target_due_date is not None and (calendar_changed or target_due_date != item.due_date):
-            validate_workday(target_due_date)
+            if item.series_id is None:
+                validate_workday(target_due_date)
             item.due_date = target_due_date
             maximum = await session.scalar(
                 select(func.max(Reminder.day_order)).where(
@@ -597,7 +659,37 @@ async def update_reminder(
                 item.due_at.replace(tzinfo=UTC) if item.due_at.tzinfo is None else item.due_at
             )
             item.due_at = item_due_at + time_delta
-            normalize_due_at(item.due_at, settings.app_timezone)
+            normalize_due_at(
+                item.due_at, settings.app_timezone, allow_sunday=item.series_id is not None
+            )
+        if end_delta is not None and item.ends_at is not None:
+            item_end = (
+                item.ends_at.replace(tzinfo=UTC) if item.ends_at.tzinfo is None else item.ends_at
+            )
+            item.ends_at = item_end + end_delta
+            normalize_due_at(item.ends_at, settings.app_timezone, allow_sunday=True)
+        if (
+            payload.due_at is not None
+            and payload.ends_at is not None
+            and item.due_at is not None
+            and (item.ends_at is None or original_ends_at is None)
+        ):
+            item_start = (
+                item.due_at.replace(tzinfo=UTC) if item.due_at.tzinfo is None else item.due_at
+            )
+            item.ends_at = item_start + (
+                normalize_due_at(payload.ends_at, settings.app_timezone, allow_sunday=True)
+                - normalize_due_at(payload.due_at, settings.app_timezone, allow_sunday=True)
+            )
+        if item.due_at is not None and item.ends_at is not None:
+            item_start = (
+                item.due_at.replace(tzinfo=UTC) if item.due_at.tzinfo is None else item.due_at
+            )
+            item_end = (
+                item.ends_at.replace(tzinfo=UTC) if item.ends_at.tzinfo is None else item.ends_at
+            )
+            if item_end <= item_start:
+                raise HTTPException(422, "ends_at must be after due_at for every occurrence")
         if payload.tag_ids is not None:
             await validate_tag_ids(session, target_calendar_id, payload.tag_ids)
             await replace_reminder_tags(session, item.id, payload.tag_ids)
@@ -706,7 +798,7 @@ async def get_week(
 ) -> WeekOut:
     if week_start.weekday() != 0:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "week_start must be Monday")
-    end = week_start + timedelta(days=5)
+    end = week_start + timedelta(days=6)
     allowed = accessible_calendars(user.id).subquery()
     conditions = [Reminder.calendar_id.in_(select(allowed.c.id))]
     if calendar_ids:
@@ -1113,6 +1205,14 @@ async def create_notebook(
         owner_id=user.id,
         title=payload.title.strip(),
         content="",
+        tabs=[
+            {
+                "id": str(uuid.uuid4()),
+                "title": "Страница 1",
+                "content": "",
+                "position": 0,
+            }
+        ],
         position=int(maximum if maximum is not None else -1) + 1,
     )
     session.add(notebook)
@@ -1144,8 +1244,18 @@ async def update_notebook(
         raise HTTPException(status.HTTP_409_CONFLICT, "stale notebook version")
     if payload.title is not None:
         notebook.title = payload.title.strip()
-    if payload.content is not None:
+    if payload.tabs is not None:
+        notebook.tabs = [
+            tab.model_dump(mode="json")
+            for tab in sorted(payload.tabs, key=lambda tab: tab.position)
+        ]
+        notebook.content = str(notebook.tabs[0]["content"])
+    elif payload.content is not None:
         notebook.content = payload.content
+        notebook.tabs = [
+            {**tab, "content": payload.content} if position == 0 else tab
+            for position, tab in enumerate(notebook.tabs)
+        ]
     notebook.version += 1
     await audit(session, user, "notebook.update", "notebook", notebook.id)
     await session.commit()

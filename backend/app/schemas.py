@@ -65,25 +65,36 @@ class ReminderCreate(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
     due_date: date | None = None
     due_at: datetime | None = None
+    ends_at: datetime | None = None
     completed: bool = False
     tag_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
     repeat: bool = False
     recurrence_period: RecurrencePeriod | None = None
+    recurrence_end_date: date | None = None
     recurrence_count: int | None = Field(default=None, ge=2, le=100)
-    weekly_count: int = Field(default=1, ge=1, le=100)
+    weekly_count: int = Field(default=1, ge=1, le=1)
 
     @model_validator(mode="after")
     def validate_due_shape(self) -> ReminderCreate:
-        if self.kind == ReminderKind.DAY and (self.due_date is None or self.due_at is not None):
-            raise ValueError("DAY reminders require due_date and forbid due_at")
-        if self.kind == ReminderKind.DATETIME and (
-            self.due_at is None or self.due_date is not None
+        if self.kind == ReminderKind.DAY and (
+            self.due_date is None or self.due_at is not None or self.ends_at is not None
         ):
-            raise ValueError("DATETIME reminders require due_at and forbid due_date")
-        if self.repeat and (self.recurrence_period is None or self.recurrence_count is None):
-            raise ValueError("repeated reminders require a period and count")
+            raise ValueError("DAY reminders require due_date and forbid due_at and ends_at")
+        if self.kind == ReminderKind.DATETIME and (
+            self.due_at is None or self.ends_at is None or self.due_date is not None
+        ):
+            raise ValueError("DATETIME reminders require due_at and ends_at and forbid due_date")
+        if self.repeat and (
+            self.recurrence_period is None
+            or (self.recurrence_end_date is None) == (self.recurrence_count is None)
+        ):
+            raise ValueError(
+                "repeated reminders require a period and exactly one of end date or count"
+            )
         if not self.repeat and (
-            self.recurrence_period is not None or self.recurrence_count is not None
+            self.recurrence_period is not None
+            or self.recurrence_end_date is not None
+            or self.recurrence_count is not None
         ):
             raise ValueError("recurrence fields require repeat=true")
         return self
@@ -95,8 +106,18 @@ class ReminderUpdate(BaseModel):
     text: str | None = Field(default=None, min_length=1, max_length=2000)
     due_date: date | None = None
     due_at: datetime | None = None
+    ends_at: datetime | None = None
     completed: bool | None = None
     tag_ids: list[uuid.UUID] | None = Field(default=None, max_length=10)
+
+    @model_validator(mode="after")
+    def validate_interval_pair(self) -> ReminderUpdate:
+        fields = self.model_fields_set
+        if ("due_at" in fields) != ("ends_at" in fields):
+            raise ValueError("due_at and ends_at must be provided together")
+        if "due_at" in fields and (self.due_at is None or self.ends_at is None):
+            raise ValueError("due_at and ends_at cannot be null")
+        return self
 
 
 class ReminderOut(APIModel):
@@ -106,12 +127,14 @@ class ReminderOut(APIModel):
     text: str
     due_date: date | None
     due_at: datetime | None
+    ends_at: datetime | None
     day_order: int | None
     completed: bool
     series_id: uuid.UUID | None
     recurrence_period: RecurrencePeriod | None
     recurrence_index: int | None
     recurrence_count: int | None
+    recurrence_end_date: date | None
     version: int
     tag_ids: list[uuid.UUID] = Field(default_factory=list)
     created_at: datetime
@@ -128,7 +151,7 @@ class DayColumn(BaseModel):
 
 
 class DayBoardUpdate(BaseModel):
-    columns: list[DayColumn] = Field(min_length=1, max_length=6)
+    columns: list[DayColumn] = Field(min_length=1, max_length=7)
     versions: dict[uuid.UUID, int]
 
     @model_validator(mode="after")
@@ -216,6 +239,29 @@ class Message(BaseModel):
     detail: str
 
 
+class NotebookTabIn(BaseModel):
+    id: uuid.UUID
+    title: str = Field(min_length=1, max_length=100)
+    content: str = ""
+    position: int = Field(ge=0)
+
+
+class NotebookTabOut(NotebookTabIn):
+    pass
+
+
+class NotebookTabsIn(BaseModel):
+    tabs: list[NotebookTabIn] = Field(min_length=1, max_length=20)
+
+    @model_validator(mode="after")
+    def validate_tabs(self) -> NotebookTabsIn:
+        if len({tab.id for tab in self.tabs}) != len(self.tabs):
+            raise ValueError("Notebook tab IDs must be unique")
+        if sorted(tab.position for tab in self.tabs) != list(range(len(self.tabs))):
+            raise ValueError("Notebook tab positions must be contiguous starting at zero")
+        return self
+
+
 class NotebookCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
 
@@ -224,6 +270,13 @@ class NotebookUpdate(BaseModel):
     version: int = Field(ge=1)
     title: str | None = Field(default=None, min_length=1, max_length=200)
     content: str | None = None
+    tabs: list[NotebookTabIn] | None = Field(default=None, min_length=1, max_length=20)
+
+    @model_validator(mode="after")
+    def validate_tabs(self) -> NotebookUpdate:
+        if self.tabs is not None:
+            NotebookTabsIn(tabs=self.tabs)
+        return self
 
 
 class NotebookOut(APIModel):
@@ -231,6 +284,7 @@ class NotebookOut(APIModel):
     owner_id: uuid.UUID
     title: str
     content: str
+    tabs: list[NotebookTabOut]
     position: int
     version: int
     created_at: datetime

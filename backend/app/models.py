@@ -144,12 +144,17 @@ class Reminder(Base, TimestampMixin, SoftDeleteMixin):
             name="reminder_due_shape",
         ),
         CheckConstraint(
+            "(kind = 'DAY' AND ends_at IS NULL) OR "
+            "(kind = 'DATETIME' AND ends_at IS NOT NULL AND ends_at > due_at)",
+            name="reminder_interval_shape",
+        ),
+        CheckConstraint(
             "(series_id IS NULL AND recurrence_period IS NULL AND recurrence_index IS NULL "
             "AND recurrence_count IS NULL) OR "
             "(series_id IS NOT NULL AND recurrence_period IS NOT NULL "
             "AND recurrence_index IS NOT NULL "
             "AND recurrence_count IS NOT NULL "
-            "AND recurrence_count BETWEEN 2 AND 100 "
+            "AND recurrence_count BETWEEN 1 AND 1000 "
             "AND recurrence_index >= 0 AND recurrence_index < recurrence_count)",
             name="reminder_recurrence_shape",
         ),
@@ -166,6 +171,7 @@ class Reminder(Base, TimestampMixin, SoftDeleteMixin):
     text: Mapped[str] = mapped_column(Text)
     due_date: Mapped[date | None] = mapped_column(Date)
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     day_order: Mapped[int | None] = mapped_column(Integer)
     completed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     series_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True)
@@ -174,6 +180,7 @@ class Reminder(Base, TimestampMixin, SoftDeleteMixin):
     )
     recurrence_index: Mapped[int | None] = mapped_column(Integer)
     recurrence_count: Mapped[int | None] = mapped_column(Integer)
+    recurrence_end_date: Mapped[date | None] = mapped_column(Date)
     version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     __mapper_args__ = {"version_id_col": version}
 
@@ -267,6 +274,9 @@ class Notebook(Base, TimestampMixin, SoftDeleteMixin):
     )
     title: Mapped[str] = mapped_column(String(200))
     content: Mapped[str] = mapped_column(Text, default="", server_default="")
+    tabs: Mapped[list[dict[str, object]]] = mapped_column(
+        JSON, nullable=False, default=list, server_default="[]"
+    )
     position: Mapped[int] = mapped_column(Integer, default=0)
     version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     __mapper_args__ = {"version_id_col": version}

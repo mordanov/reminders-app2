@@ -7,7 +7,7 @@ import i18n from "./i18n";
 import App from "./App";
 import { api } from "./api/client";
 import { demoApi, resetDemoState } from "./api/demo";
-import { startOfWorkWeek, toDateKey } from "./lib/date";
+import { addDays, startOfWorkWeek, toDateKey } from "./lib/date";
 import { filterWeekReminders, reorderedCategoryIds, visibleCategories } from "./lib/planner";
 import { ApiError } from "./types";
 import {
@@ -50,6 +50,9 @@ describe("planner app", () => {
       dayReminder,
       { ...dayReminder, id: "outside", due_date: "2026-08-30" },
     ], ["other"], "2026-08-24")).toEqual([]);
+    const sunday = { ...dayReminder, id: "sunday", due_date: "2026-08-30" };
+    const nextMonday = { ...dayReminder, id: "next-monday", due_date: "2026-08-31" };
+    expect(filterWeekReminders([sunday, nextMonday], [dayReminder.calendar_id], "2026-08-24")).toEqual([sunday]);
     expect(visibleCategories([personalCategory, globalCategory], [], "user-demo")).toEqual([personalCategory]);
     expect(visibleCategories(
       [personalCategory, globalCategory],
@@ -69,7 +72,7 @@ describe("planner app", () => {
     const search = vi.spyOn(api, "search");
     renderApp();
     expect(await screen.findByRole("heading", { name: "Моя неделя" })).toBeInTheDocument();
-    expect(await screen.findAllByRole("article")).toHaveLength(6);
+    expect(await screen.findAllByRole("article")).toHaveLength(7);
 
     // calendar bar is collapsed by default — open it to expose all calendar controls
     fireEvent.click(screen.getByRole("button", { name: "Календари" }));
@@ -161,7 +164,7 @@ describe("planner app", () => {
       tag_ids: [],
       repeat: true,
       recurrence_period: "BIWEEKLY",
-      recurrence_count: 2,
+      recurrence_end_date: toDateKey(addDays(startOfWorkWeek(), 14)),
     });
     vi.spyOn(window, "confirm").mockReturnValue(true);
     const remove = vi.spyOn(api, "deleteReminder");

@@ -29,7 +29,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useTranslation } from "react-i18next";
-import { contrastColor, formatDay, formatTime, toDateKey, visibleDays } from "../lib/date";
+import { contrastColor, formatDay, formatTimeRange, toDateKey, visibleDays } from "../lib/date";
 import {
   buildWeekColumns,
   moveDayByKeyboard,
@@ -80,6 +80,7 @@ function TaskCard({
   onKeyboardMove: (reminder: Reminder, direction: "up" | "down" | "previous" | "next") => void;
 }) {
   const { t } = useTranslation();
+  const calendarTextColor = calendar?.text_color || (calendar ? contrastColor(calendar.color) : undefined);
   const sortable = useSortable({ id: reminder.id, disabled: reminder.kind !== "DAY" });
   const cardStyle = {
     transform: CSS.Transform.toString(sortable.transform),
@@ -94,7 +95,7 @@ function TaskCard({
     <li
       ref={sortable.setNodeRef}
       style={cardStyle}
-      className={`reminder-card reminder-card--${reminder.kind.toLocaleLowerCase()}${reminder.completed ? " is-completed" : ""}`}
+      className={`reminder-card reminder-card--${reminder.kind.toLocaleLowerCase()}${calendar ? " reminder-card--has-calendar" : ""}${reminder.completed ? " is-completed" : ""}`}
     >
       {reminder.kind === "DAY" ? (
         <button
@@ -121,16 +122,20 @@ function TaskCard({
           <span className="task-title">
             {reminder.text}
           </span>
+          {reminder.due_at && reminder.ends_at ? (
+            <span className="task-interval">
+              {formatTimeRange(reminder.due_at, reminder.ends_at, locale)}
+            </span>
+          ) : null}
           <CaretDown aria-hidden="true" />
         </summary>
         <div className="task-details__content">
           <p>{reminder.text}</p>
           <div className="task-meta">
-            {reminder.due_at ? <time dateTime={reminder.due_at}>{formatTime(reminder.due_at, locale)}</time> : null}
             {calendar ? (
               <span
                 className="calendar-badge"
-                style={{ backgroundColor: calendar.color, color: calendar.text_color }}
+                style={{ backgroundColor: calendar.color, color: calendarTextColor }}
                 title={t("calendarDetails", { name: calendar.name, type: calendar.is_owner ? t("owned") : t("shared") })}
               >
                 {calendar.name}
@@ -140,6 +145,17 @@ function TaskCard({
           </div>
         </div>
       </details>
+      {calendar ? (
+        <span
+          className="task-calendar-rail"
+          role="img"
+          aria-label={t("calendarDetails", { name: calendar.name, type: calendar.is_owner ? t("owned") : t("shared") })}
+          title={calendar.name}
+          style={{ backgroundColor: calendar.color, color: contrastColor(calendar.color) }}
+        >
+          <span>{calendar.name}</span>
+        </span>
+      ) : null}
       <div className="task-actions">
         {reminder.kind === "DAY" ? (
           <div className="keyboard-moves">
@@ -173,7 +189,7 @@ function TaskCard({
             <button
               type="button"
               className="icon-button icon-button--tiny"
-              disabled={dayIndex === 5}
+              disabled={dayIndex === 6}
               onClick={() => onKeyboardMove(reminder, "next")}
               aria-label={t("moveNext")}
             >

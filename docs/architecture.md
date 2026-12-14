@@ -38,8 +38,8 @@ restrict database access, and manage secrets outside plain Compose environment f
   retention window.
 
 All stored instants are timezone-aware. `APP_TIMEZONE` defaults to `Europe/Madrid` and
-drives workday validation and display expectations. The product intentionally supports
-Monday through Saturday only.
+drives local-date grouping and display expectations. The weekly planner covers Monday
+through Sunday, and reminders can be created on any day.
 
 ## Core data model
 
