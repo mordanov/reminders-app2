@@ -235,4 +235,3 @@ Run:
 git add backend frontend
 git commit -m "feat: show timed intervals in seven-day week"
 ```
-

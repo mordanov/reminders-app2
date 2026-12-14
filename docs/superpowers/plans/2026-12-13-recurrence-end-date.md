@@ -240,4 +240,3 @@ Run:
 git add backend frontend
 git commit -m "feat: drive reminder recurrence by end date"
 ```
-

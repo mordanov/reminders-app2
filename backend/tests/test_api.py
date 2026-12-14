@@ -1406,9 +1406,7 @@ def notebook_tab(position: int) -> dict[str, object]:
     }
 
 
-async def create_notebook(
-    client: AsyncClient, headers: dict[str, str]
-) -> dict[str, Any]:
+async def create_notebook(client: AsyncClient, headers: dict[str, str]) -> dict[str, Any]:
     response = await client.post("/api/notebooks", headers=headers, json={"title": "Notes"})
     assert response.status_code == 201, response.text
     return cast(dict[str, Any], response.json())
