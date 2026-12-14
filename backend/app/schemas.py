@@ -151,7 +151,7 @@ class DayColumn(BaseModel):
 
 
 class DayBoardUpdate(BaseModel):
-    columns: list[DayColumn] = Field(min_length=1, max_length=6)
+    columns: list[DayColumn] = Field(min_length=1, max_length=7)
     versions: dict[uuid.UUID, int]
 
     @model_validator(mode="after")

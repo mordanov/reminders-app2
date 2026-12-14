@@ -127,15 +127,15 @@ def test_recurrence_migration_backfills_local_dates_and_changes_constraint(
             (4, "2026-09-02"),
             (5, "2026-09-02"),
         ]
+        with conn.begin_nested() as savepoint:
+            for count in (1, 1000):
+                conn.execute(
+                    sa.text("UPDATE reminders SET recurrence_count = :count WHERE id = 1"),
+                    {"count": count},
+                )
+            savepoint.rollback()
         conn.execute(
-            sa.text("UPDATE reminders SET recurrence_count = 1000 WHERE series_id = 'timed'")
-        )
-        conn.execute(sa.text("UPDATE reminders SET recurrence_count = 101 WHERE series_id = 'day'"))
-        conn.execute(
-            sa.text(
-                "INSERT INTO reminders (id, series_id, recurrence_period, recurrence_index, "
-                "recurrence_count, due_date) VALUES (6, 'single', 'WEEKLY', 0, 1, '2026-09-07')"
-            )
+            sa.text("UPDATE reminders SET recurrence_count = 100 WHERE series_id = 'timed'")
         )
         with Operations.context(
             MigrationContext.configure(conn, opts={"target_metadata": Base.metadata})
@@ -147,18 +147,59 @@ def test_recurrence_migration_backfills_local_dates_and_changes_constraint(
         preserved = conn.execute(
             sa.text("SELECT id, recurrence_count FROM reminders ORDER BY id")
         ).all()
-        assert [tuple(row) for row in preserved] == [
-            (1, 1000),
-            (2, 1000),
-            (3, None),
-            (4, 101),
-            (5, 101),
-            (6, 1),
-        ]
-        for invalid_count in (0, 1001):
+        assert [tuple(row) for row in preserved] == [(1, 100), (2, 100), (3, None), (4, 2), (5, 2)]
+        for invalid_count in (1, 101):
             with pytest.raises(sa.exc.IntegrityError), conn.begin_nested():
                 conn.execute(
-                    sa.text("UPDATE reminders SET recurrence_count = :count WHERE id = 6"),
+                    sa.text("UPDATE reminders SET recurrence_count = :count WHERE id = 4"),
                     {"count": invalid_count},
                 )
+    engine.dispose()
+
+
+@pytest.mark.parametrize("count", [1, 101, 1000])
+def test_recurrence_downgrade_rejects_incompatible_counts_without_schema_change(count: int) -> None:
+    path = Path(__file__).parents[1] / "alembic/versions/20261213_0009_recurrence_end_date.py"
+    spec = importlib.util.spec_from_file_location("recurrence_migration", path)
+    assert spec and spec.loader
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    engine = sa.create_engine("sqlite://")
+    metadata = sa.MetaData()
+    reminders = sa.Table(
+        "reminders",
+        metadata,
+        sa.Column("id", sa.Integer, primary_key=True),
+        sa.Column("series_id", sa.String),
+        sa.Column("recurrence_period", sa.String),
+        sa.Column("recurrence_index", sa.Integer),
+        sa.Column("recurrence_count", sa.Integer),
+        sa.Column("recurrence_end_date", sa.Date),
+        sa.CheckConstraint(migration.recurrence_shape(1, 1000), name=migration.CONSTRAINT),
+    )
+    metadata.create_all(engine)
+    with engine.begin() as conn:
+        conn.execute(
+            reminders.insert(),
+            {
+                "id": 1,
+                "series_id": "series",
+                "recurrence_period": "DAILY",
+                "recurrence_index": 0,
+                "recurrence_count": count,
+                "recurrence_end_date": date(2026, 8, 24),
+            },
+        )
+        before_columns = [col["name"] for col in sa.inspect(conn).get_columns("reminders")]
+        before_constraints = sa.inspect(conn).get_check_constraints("reminders")
+        with (
+            pytest.raises(RuntimeError, match="2.*100"),
+            Operations.context(
+                MigrationContext.configure(conn, opts={"target_metadata": Base.metadata})
+            ),
+        ):
+            migration.downgrade()
+        assert [col["name"] for col in sa.inspect(conn).get_columns("reminders")] == before_columns
+        assert sa.inspect(conn).get_check_constraints("reminders") == before_constraints
+        assert conn.execute(sa.select(reminders.c.recurrence_count)).scalar_one() == count
     engine.dispose()

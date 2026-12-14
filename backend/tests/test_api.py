@@ -840,6 +840,66 @@ async def test_recurring_series_periods_and_future_changes(
     assert len({series_id for series_id in series_ids if series_id}) == len(cases)
 
 
+async def test_day_board_accepts_seven_columns_and_validates_reminders(
+    client: AsyncClient, alice_headers: dict[str, str]
+) -> None:
+    calendar = await create_calendar(client, alice_headers)
+    created = await client.post(
+        "/api/reminders",
+        headers=alice_headers,
+        json={
+            "calendar_id": calendar["id"],
+            "kind": "DAY",
+            "text": "seven-day board",
+            "due_date": "2026-08-24",
+        },
+    )
+    assert created.status_code == 201, created.text
+    reminder = created.json()["items"][0]
+    columns = [
+        {"date": (date(2026, 8, 24) + timedelta(days=day)).isoformat(), "reminder_ids": []}
+        for day in range(7)
+    ]
+    columns[6]["reminder_ids"] = [reminder["id"]]
+    payload = {"columns": columns, "versions": {reminder["id"]: reminder["version"]}}
+    board = await client.put("/api/reminders/day-board", headers=alice_headers, json=payload)
+    assert board.status_code == 200, board.text
+    assert board.json()[0]["due_date"] == "2026-08-30"
+    assert board.json()[0]["version"] == reminder["version"] + 1
+
+    stale = await client.put("/api/reminders/day-board", headers=alice_headers, json=payload)
+    assert stale.status_code == 409, stale.text
+    missing_version = await client.put(
+        "/api/reminders/day-board", headers=alice_headers, json={**payload, "versions": {}}
+    )
+    assert missing_version.status_code == 422, missing_version.text
+    duplicate_columns = [dict(column) for column in columns]
+    duplicate_columns[0]["reminder_ids"] = [reminder["id"]]
+    duplicate = await client.put(
+        "/api/reminders/day-board",
+        headers=alice_headers,
+        json={**payload, "columns": duplicate_columns},
+    )
+    assert duplicate.status_code == 422, duplicate.text
+    unknown_id = str(uuid.uuid4())
+    unknown_columns = [dict(column) for column in columns]
+    unknown_columns[6]["reminder_ids"] = [unknown_id]
+    unknown = await client.put(
+        "/api/reminders/day-board",
+        headers=alice_headers,
+        json={"columns": unknown_columns, "versions": {unknown_id: 1}},
+    )
+    assert unknown.status_code == 422, unknown.text
+    for invalid_columns in ([], [*columns, columns[0]]):
+        response = await client.put(
+            "/api/reminders/day-board",
+            headers=alice_headers,
+            json={"columns": invalid_columns, "versions": {}},
+        )
+        assert response.status_code == 422, response.text
+        assert response.json()["detail"][0]["loc"] == ["body", "columns"]
+
+
 async def test_day_board_floating_tasks_and_soft_delete(
     client: AsyncClient, alice_headers: dict[str, str], bob_headers: dict[str, str]
 ) -> None:

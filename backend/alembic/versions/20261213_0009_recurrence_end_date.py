@@ -66,9 +66,20 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    connection = op.get_bind()
+    incompatible = connection.execute(
+        sa.text(
+            "SELECT 1 FROM reminders WHERE recurrence_count < 2 OR recurrence_count > 100 LIMIT 1"
+        )
+    ).first()
+    if incompatible:
+        raise RuntimeError(
+            "Cannot downgrade: recurrence counts must be between 2 and 100; "
+            "resolve incompatible reminders before retrying."
+        )
     with op.batch_alter_table("reminders") as batch_op:
         batch_op.drop_constraint(op.f(CONSTRAINT), type_="check")
         batch_op.create_check_constraint(
-            op.f(f"ck_reminders_{CONSTRAINT}"), recurrence_shape(1, 1000)
+            op.f(f"ck_reminders_{CONSTRAINT}"), recurrence_shape(2, 100)
         )
         batch_op.drop_column("recurrence_end_date")

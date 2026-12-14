@@ -43,7 +43,8 @@ month lists sort timed reminders by start.
 
 The week API and demo return reminders from Monday through Sunday, grouped by the
 application time zone. The frontend filters the same inclusive range and presents seven
-day columns; date-only reminders can be moved between them.
+day columns; date-only reminders can be moved between them. The day-board update API
+accepts one to seven columns and validates reminder IDs and versions.
 
 ## Recurring reminder creation
 
@@ -63,8 +64,9 @@ demo derives occurrences through the inclusive end date and enforces the 1,000-r
 
 Migration 0009 backfills the end date from the latest active occurrence, or the latest
 deleted occurrence if none remain active; timed occurrences use `APP_TIMEZONE`. Its
-downgrade removes end-date metadata while retaining the 1–1000 count constraint so
-existing series remain representable.
+downgrade first rejects recurrence counts outside 2–100 without changing the schema;
+after incompatible reminders are resolved, it removes end-date metadata and restores the
+original 2–100 constraint.
 
 **Shape at each step:** frontend `ReminderDraft` and `ReminderCreatePayload` (repeat requests require a period and end date, with no count input); API `ReminderCreate` (period and end date or compatible legacy count only when repeat is enabled); backend `Reminder` rows plus tag IDs; `ReminderCreateResult` with derived count and persisted end date.
 **Source:** `frontend/src/components/ReminderDialog.tsx:79`, `backend/app/api.py:414`.
