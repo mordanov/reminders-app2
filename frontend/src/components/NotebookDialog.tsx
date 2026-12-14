@@ -62,6 +62,7 @@ export function NotebookDialog({ notebook, open, onOpenChange, onError }: Notebo
   const pendingRef = useRef<NotebookUpdate | null>(null);
   const savingRef = useRef(false);
   const conflictRef = useRef(false);
+  const closeWhenSavedRef = useRef<(() => void) | null>(null);
 
   const updateNotebook = useMutation({
     mutationFn: (payload: NotebookUpdate) => api.updateNotebook(persistedRef.current, payload),
@@ -84,7 +85,13 @@ export function NotebookDialog({ notebook, open, onOpenChange, onError }: Notebo
   mutateAsyncRef.current = updateNotebook.mutateAsync;
 
   const drainSaves = useCallback(async () => {
-    if (savingRef.current || conflictRef.current || !pendingRef.current) return;
+    if (savingRef.current || conflictRef.current) return;
+    if (!pendingRef.current) {
+      const close = closeWhenSavedRef.current;
+      closeWhenSavedRef.current = null;
+      close?.();
+      return;
+    }
     savingRef.current = true;
     const payload = pendingRef.current;
     pendingRef.current = null;
@@ -94,6 +101,7 @@ export function NotebookDialog({ notebook, open, onOpenChange, onError }: Notebo
       // Keep local edits intact; a later edit can retry non-conflict failures.
       pendingRef.current = Object.assign({}, payload, pendingRef.current);
       savingRef.current = false;
+      closeWhenSavedRef.current = null;
       return;
     }
     savingRef.current = false;
@@ -103,7 +111,7 @@ export function NotebookDialog({ notebook, open, onOpenChange, onError }: Notebo
   const queueSave = useCallback((payload: NotebookUpdate, debounce = false) => {
     pendingRef.current = { ...pendingRef.current, ...payload };
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    if (debounce) {
+    if (debounce && !closeWhenSavedRef.current) {
       saveTimer.current = setTimeout(() => { saveTimer.current = null; void drainSaves(); }, 800);
     } else {
       saveTimer.current = null;
@@ -136,9 +144,31 @@ export function NotebookDialog({ notebook, open, onOpenChange, onError }: Notebo
 
   useEffect(() => {
     return () => {
-      if (saveTimer.current) clearTimeout(saveTimer.current);
+      if (saveTimer.current) {
+        clearTimeout(saveTimer.current);
+        saveTimer.current = null;
+        void drainSaves();
+      }
     };
-  }, []);
+  }, [drainSaves]);
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) {
+      onOpenChange(true);
+      return;
+    }
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    if (!savingRef.current && !pendingRef.current) {
+      onOpenChange(false);
+      return;
+    }
+    if (conflictRef.current) return;
+    closeWhenSavedRef.current = () => onOpenChange(false);
+    void drainSaves();
+  };
 
   const selectTab = (tab: NotebookTab) => {
     activeTabIdRef.current = tab.id;
@@ -226,7 +256,7 @@ export function NotebookDialog({ notebook, open, onOpenChange, onError }: Notebo
   if (!editor) return null;
 
   return (
-    <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
+    <RadixDialog.Root open={open} onOpenChange={handleOpenChange}>
       <RadixDialog.Portal>
         <RadixDialog.Overlay className="dialog-overlay" />
         <RadixDialog.Content className="dialog-content dialog-content--wide dialog-content--notebook">
@@ -268,7 +298,7 @@ export function NotebookDialog({ notebook, open, onOpenChange, onError }: Notebo
               {tabs.map((tab) => (
                 <div className="notebook-page-item" role="presentation" key={tab.id}>
                   <button type="button" role="tab" id={`notebook-tab-${tab.id}`}
-                    aria-controls={`notebook-tabpanel-${tab.id}`} aria-selected={tab.id === activeTabId}
+                    aria-controls={tab.id === activeTabId ? `notebook-tabpanel-${tab.id}` : undefined} aria-selected={tab.id === activeTabId}
                     tabIndex={tab.id === activeTabId ? 0 : -1}
                     className={`notebook-page${tab.id === activeTabId ? " is-active" : ""}`}
                     onClick={() => selectTab(tab)} onKeyDown={(event) => handleTabKeyDown(event, tab)}>{tab.title}</button>

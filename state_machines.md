@@ -49,7 +49,8 @@ occurrence.
   tab selects its next neighbor or previous neighbor at the end; the last tab cannot be deleted
 - local tab edits are debounced and saves are serialized; a successful save advances the
   persisted version without replacing newer local drafts, while a 409 preserves the draft and
-  blocks further saves in that session
+  blocks further saves in that session; closing flushes queued edits and waits for successful
+  saves, and a failed save leaves the editor open
 
 **Source:** `backend/app/api.py:1195`, `backend/app/api.py:1225`.
 

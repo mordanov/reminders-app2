@@ -19,7 +19,9 @@ The notebook dialog keeps the selected tab and ordered edits locally, debounces 
 updates for 800 ms, and serializes tab and title PATCHes against the latest acknowledged
 notebook version. Successful responses update the notebook cache without replacing newer
 local drafts. A 409 reports the error and invalidates the notebook query while preserving
-local edits and blocking further writes in that editing session.
+local edits and blocking further writes in that editing session. Closing flushes pending edits
+through the same versioned queue and waits for acknowledgment; failed saves keep the dialog
+open. Unexpected unmount also initiates any pending debounced save.
 
 ## Timed interval contract rollout
 

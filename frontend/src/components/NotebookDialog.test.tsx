@@ -177,6 +177,69 @@ describe("NotebookDialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it("flushes edited tabs on close and waits for the save", async () => {
+    let resolveSave!: (notebook: Notebook) => void;
+    const updateSpy = vi.spyOn(api, "updateNotebook").mockImplementation(() => new Promise((resolve) => { resolveSave = resolve; }));
+    const { onOpenChange } = renderDialog({ notebook: notebookWithTabs });
+    mockEditor.getHTML.mockReturnValue("<p>Close draft</p>");
+    act(() => { onUpdateRef.current?.({ editor: mockEditor }); });
+    fireEvent.click(screen.getByRole("button", { name: "Закрыть" }));
+    await waitFor(() => expect(updateSpy).toHaveBeenCalledWith(notebookWithTabs, {
+      tabs: [{ ...firstTab, content: "<p>Close draft</p>" }, secondTab],
+    }));
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    await act(async () => { resolveSave({ ...notebookWithTabs, version: 2 }); });
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it("starts a pending save if the dialog unmounts", async () => {
+    const updateSpy = vi.spyOn(api, "updateNotebook").mockResolvedValue(notebookWithTabs);
+    const { unmount } = renderDialog({ notebook: notebookWithTabs });
+    mockEditor.getHTML.mockReturnValue("<p>Unmount draft</p>");
+    act(() => { onUpdateRef.current?.({ editor: mockEditor }); });
+    unmount();
+    await waitFor(() => expect(updateSpy).toHaveBeenCalledWith(notebookWithTabs, {
+      tabs: [{ ...firstTab, content: "<p>Unmount draft</p>" }, secondTab],
+    }));
+  });
+
+  it("keeps the dialog open when its close save fails", async () => {
+    const conflict = new ApiError(409, "stale notebook version");
+    vi.spyOn(api, "updateNotebook").mockRejectedValue(conflict);
+    const { onOpenChange, onError } = renderDialog({ notebook: notebookWithTabs });
+    mockEditor.getHTML.mockReturnValue("<p>Unsaved</p>");
+    act(() => { onUpdateRef.current?.({ editor: mockEditor }); });
+    fireEvent.click(screen.getByRole("button", { name: "Закрыть" }));
+    await waitFor(() => expect(onError).toHaveBeenCalledWith(conflict));
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(screen.getByRole("tab", { name: "Ideas" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("flushes pending edits after an in-flight save using its new version", async () => {
+    let resolveFirst!: (notebook: Notebook) => void;
+    let resolveSecond!: (notebook: Notebook) => void;
+    const saved = { ...notebookWithTabs, version: 2, title: "Renamed" };
+    const updateSpy = vi.spyOn(api, "updateNotebook")
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve; }));
+    const { onOpenChange } = renderDialog({ notebook: notebookWithTabs });
+    fireEvent.click(screen.getByRole("button", { name: "Изменить" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Renamed" } });
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(1));
+    mockEditor.getHTML.mockReturnValue("<p>Latest</p>");
+    act(() => { onUpdateRef.current?.({ editor: mockEditor }); });
+    fireEvent.click(screen.getByRole("button", { name: "Закрыть" }));
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    await act(async () => { resolveFirst(saved); });
+    await waitFor(() => expect(updateSpy).toHaveBeenLastCalledWith(saved, {
+      tabs: [{ ...firstTab, content: "<p>Latest</p>" }, secondTab],
+    }));
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    await act(async () => { resolveSecond({ ...saved, version: 3 }); });
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
   it("renders font family select and color input in toolbar", () => {
     renderDialog();
     expect(screen.getByTitle("Шрифт")).toBeInTheDocument();
@@ -320,13 +383,15 @@ describe("NotebookDialog", () => {
     expect(ideas).toHaveAttribute("id", `notebook-tab-${firstTab.id}`);
     expect(ideas).toHaveAttribute("aria-controls", `notebook-tabpanel-${firstTab.id}`);
     expect(ideas).toHaveAttribute("tabindex", "0");
-    expect(links).toHaveAttribute("aria-controls", `notebook-tabpanel-${secondTab.id}`);
+    expect(links).not.toHaveAttribute("aria-controls");
     expect(links).toHaveAttribute("tabindex", "-1");
     expect(screen.getByRole("tabpanel", { name: "Ideas" })).toHaveAttribute("id", ideas.getAttribute("aria-controls"));
     await user.click(links);
     expect(screen.getByRole("tabpanel", { name: "Links" })).toHaveAttribute("id", links.getAttribute("aria-controls"));
     expect(links).toHaveAttribute("tabindex", "0");
     expect(ideas).toHaveAttribute("tabindex", "-1");
+    expect(ideas).not.toHaveAttribute("aria-controls");
+    expect(links).toHaveAttribute("aria-controls", `notebook-tabpanel-${secondTab.id}`);
     await user.click(screen.getAllByRole("button", { name: /переименовать вкладку/i })[1]);
     expect(screen.getByRole("tabpanel", { name: "Links" })).toBeInTheDocument();
   });
