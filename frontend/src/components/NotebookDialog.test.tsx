@@ -312,6 +312,51 @@ describe("NotebookDialog", () => {
     expect(screen.getByRole("tab", { name: "Links" })).toHaveAttribute("aria-selected", "false");
   });
 
+  it("links the selected tab to its editor panel", async () => {
+    const user = userEvent.setup();
+    renderDialog({ notebook: notebookWithTabs });
+    const ideas = screen.getByRole("tab", { name: "Ideas" });
+    const links = screen.getByRole("tab", { name: "Links" });
+    expect(ideas).toHaveAttribute("id", `notebook-tab-${firstTab.id}`);
+    expect(ideas).toHaveAttribute("aria-controls", `notebook-tabpanel-${firstTab.id}`);
+    expect(ideas).toHaveAttribute("tabindex", "0");
+    expect(links).toHaveAttribute("aria-controls", `notebook-tabpanel-${secondTab.id}`);
+    expect(links).toHaveAttribute("tabindex", "-1");
+    expect(screen.getByRole("tabpanel", { name: "Ideas" })).toHaveAttribute("id", ideas.getAttribute("aria-controls"));
+    await user.click(links);
+    expect(screen.getByRole("tabpanel", { name: "Links" })).toHaveAttribute("id", links.getAttribute("aria-controls"));
+    expect(links).toHaveAttribute("tabindex", "0");
+    expect(ideas).toHaveAttribute("tabindex", "-1");
+    await user.click(screen.getAllByRole("button", { name: /переименовать вкладку/i })[1]);
+    expect(screen.getByRole("tabpanel", { name: "Links" })).toBeInTheDocument();
+  });
+
+  it("selects and focuses tabs with arrow keys, Home and End", async () => {
+    const user = userEvent.setup();
+    const third = { id: "00000000-0000-0000-0000-000000000103", title: "Notes", content: "<p>Notes</p>", position: 2 };
+    renderDialog({ notebook: { ...notebookWithTabs, tabs: [firstTab, secondTab, third] } });
+    const ideas = screen.getByRole("tab", { name: "Ideas" });
+    const links = screen.getByRole("tab", { name: "Links" });
+    const notes = screen.getByRole("tab", { name: "Notes" });
+    ideas.focus();
+    await user.keyboard("{ArrowLeft}");
+    expect(notes).toHaveFocus();
+    expect(notes).toHaveAttribute("aria-selected", "true");
+    expect(mockEditor.commands.setContent).toHaveBeenLastCalledWith(third.content);
+    await user.keyboard("{ArrowRight}");
+    expect(ideas).toHaveFocus();
+    expect(ideas).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{ArrowRight}");
+    expect(links).toHaveFocus();
+    expect(links).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{End}");
+    expect(notes).toHaveFocus();
+    expect(notes).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{Home}");
+    expect(ideas).toHaveFocus();
+    expect(ideas).toHaveAttribute("aria-selected", "true");
+  });
+
   it("adds a tab and selects it", async () => {
     const user = userEvent.setup();
     renderDialog({ notebook: notebookWithTabs });

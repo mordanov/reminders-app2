@@ -149,6 +149,22 @@ export function NotebookDialog({ notebook, open, onOpenChange, onError }: Notebo
     }
   };
 
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, tab: NotebookTab) => {
+    const index = tabs.findIndex((item) => item.id === tab.id);
+    let nextIndex: number;
+    switch (event.key) {
+      case "ArrowRight": nextIndex = (index + 1) % tabs.length; break;
+      case "ArrowLeft": nextIndex = (index + tabs.length - 1) % tabs.length; break;
+      case "Home": nextIndex = 0; break;
+      case "End": nextIndex = tabs.length - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    const next = tabs[nextIndex];
+    if (next.id !== activeTabIdRef.current) selectTab(next);
+    document.getElementById(`notebook-tab-${next.id}`)?.focus();
+  };
+
   const addTab = () => {
     if (tabsRef.current.length >= 20) return;
     const bytes = new Uint8Array(16);
@@ -251,17 +267,18 @@ export function NotebookDialog({ notebook, open, onOpenChange, onError }: Notebo
             <div className="notebook-pages" role="tablist" aria-label={t("notebookTabs")}>
               {tabs.map((tab) => (
                 <div className="notebook-page-item" role="presentation" key={tab.id}>
-                  {editingTabId === tab.id ? (
+                  <button type="button" role="tab" id={`notebook-tab-${tab.id}`}
+                    aria-controls={`notebook-tabpanel-${tab.id}`} aria-selected={tab.id === activeTabId}
+                    tabIndex={tab.id === activeTabId ? 0 : -1}
+                    className={`notebook-page${tab.id === activeTabId ? " is-active" : ""}`}
+                    onClick={() => selectTab(tab)} onKeyDown={(event) => handleTabKeyDown(event, tab)}>{tab.title}</button>
+                  {editingTabId === tab.id && (
                     <input autoFocus className="notebook-page-input" aria-label={t("renameNotebookTab")}
                       value={tabTitle} maxLength={100} onChange={(e) => setTabTitle(e.target.value)}
                       onBlur={saveTabTitle} onKeyDown={(e) => {
                         if (e.key === "Enter") saveTabTitle();
                         if (e.key === "Escape") setEditingTabId(null);
                       }} />
-                  ) : (
-                    <button type="button" role="tab" aria-selected={tab.id === activeTabId}
-                      className={`notebook-page${tab.id === activeTabId ? " is-active" : ""}`}
-                      onClick={() => selectTab(tab)}>{tab.title}</button>
                   )}
                   <button type="button" className="notebook-page-action" aria-label={`${t("renameNotebookTab")} ${tab.title}`}
                     onClick={() => { setTabTitle(tab.title); setEditingTabId(tab.id); }}><PencilSimple aria-hidden="true" /></button>
@@ -346,7 +363,8 @@ export function NotebookDialog({ notebook, open, onOpenChange, onError }: Notebo
             </MenuButton>
           </div>
 
-          <div className="notebook-editor-wrap" onPaste={handlePaste}>
+          <div className="notebook-editor-wrap" role="tabpanel" id={`notebook-tabpanel-${activeTabId}`}
+            aria-labelledby={`notebook-tab-${activeTabId}`} tabIndex={0} onPaste={handlePaste}>
             <EditorContent editor={editor} className="notebook-editor" />
           </div>
         </RadixDialog.Content>

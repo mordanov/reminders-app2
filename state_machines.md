@@ -44,7 +44,8 @@ occurrence.
   stale versions receive 409 and do not update notebook data
 - a tab-list PATCH atomically replaces all tabs and mirrors the first tab's content into the legacy content field
 - a content-only PATCH updates both legacy content and the first tab while preserving the other tabs
-- the open editor selects one tab; adding selects the new tab, while deleting the selected
+- the open editor selects one tab; arrow keys select and focus the adjacent tab with wraparound,
+  Home and End select the first and last, adding selects the new tab, and deleting the selected
   tab selects its next neighbor or previous neighbor at the end; the last tab cannot be deleted
 - local tab edits are debounced and saves are serialized; a successful save advances the
   persisted version without replacing newer local drafts, while a 409 preserves the draft and
