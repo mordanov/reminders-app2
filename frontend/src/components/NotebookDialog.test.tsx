@@ -392,4 +392,68 @@ describe("NotebookDialog", () => {
     await user.click(screen.getByRole("tab", { name: addedTitle ?? "" }));
     expect(mockEditor.commands.setContent).toHaveBeenLastCalledWith("<p>Unsaved draft</p>");
   });
+  it("keeps unsaved edits across switches and serializes saves with the latest version", async () => {
+    const user = userEvent.setup();
+    let resolveFirst!: (value: Notebook) => void;
+    const updated = { ...notebookWithTabs, version: 2, tabs: [{ ...firstTab, content: "<p>Draft</p>" }, secondTab] };
+    const updateSpy = vi.spyOn(api, "updateNotebook")
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }))
+      .mockResolvedValueOnce({ ...updated, version: 3 });
+    renderDialog({ notebook: notebookWithTabs });
+    mockEditor.getHTML.mockReturnValue("<p>Draft</p>");
+    act(() => { onUpdateRef.current?.({ editor: mockEditor }); });
+    await user.click(screen.getByRole("tab", { name: "Links" }));
+    await waitFor(() => expect(updateSpy).toHaveBeenCalled(), { timeout: 2000 });
+    await user.click(screen.getByRole("button", { name: "Изменить" }));
+    await user.clear(screen.getByRole("textbox"));
+    await user.type(screen.getByRole("textbox"), "New title{Enter}");
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+    await act(async () => { resolveFirst(updated); });
+    await waitFor(() => expect(updateSpy).toHaveBeenLastCalledWith(updated, { title: "New title" }));
+    await user.click(screen.getByRole("tab", { name: "Ideas" }));
+    expect(mockEditor.commands.setContent).toHaveBeenLastCalledWith("<p>Draft</p>");
+  });
+
+  it("disables adding a twenty-first tab", () => {
+    const tabs = Array.from({ length: 20 }, (_, position) => ({
+      ...firstTab, id: `00000000-0000-4000-8000-${String(position).padStart(12, "0")}`, title: `Tab ${position}`, position,
+    }));
+    renderDialog({ notebook: { ...testNotebook, tabs } });
+    expect(screen.getByRole("button", { name: "Добавить вкладку" })).toBeDisabled();
+  });
+
+  it("preserves newer edits when an earlier tab save completes", async () => {
+    const user = userEvent.setup();
+    let resolveFirst!: (value: Notebook) => void;
+    const saved = { ...notebookWithTabs, version: 2, tabs: [{ ...firstTab, content: "<p>First edit</p>" }, secondTab] };
+    const updateSpy = vi.spyOn(api, "updateNotebook")
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }))
+      .mockResolvedValueOnce({ ...saved, version: 3 });
+    renderDialog({ notebook: notebookWithTabs });
+    mockEditor.getHTML.mockReturnValue("<p>First edit</p>");
+    act(() => { onUpdateRef.current?.({ editor: mockEditor }); });
+    await waitFor(() => expect(updateSpy).toHaveBeenCalled(), { timeout: 2000 });
+    await user.click(screen.getByRole("tab", { name: "Links" }));
+    mockEditor.getHTML.mockReturnValue("<p>Later edit</p>");
+    act(() => { onUpdateRef.current?.({ editor: mockEditor }); });
+    await act(async () => { resolveFirst(saved); });
+    expect(screen.getByRole("tab", { name: "Links" })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(updateSpy).toHaveBeenLastCalledWith(saved, {
+      tabs: [{ ...firstTab, content: "<p>First edit</p>" }, { ...secondTab, content: "<p>Later edit</p>" }],
+    }), { timeout: 2000 });
+  });
+
+  it("creates a valid UUID when randomUUID is unavailable", async () => {
+    const user = userEvent.setup();
+    const randomUUID = vi.spyOn(crypto, "randomUUID").mockImplementation(undefined as never);
+    const updateSpy = vi.spyOn(api, "updateNotebook").mockResolvedValue(notebookWithTabs);
+    try {
+      renderDialog({ notebook: notebookWithTabs });
+      await user.click(screen.getByRole("button", { name: "Добавить вкладку" }));
+      await waitFor(() => expect(updateSpy).toHaveBeenCalled(), { timeout: 2000 });
+      const added = updateSpy.mock.calls[0][1].tabs![2];
+      expect(added.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    } finally { randomUUID.mockRestore(); }
+  });
+
 });

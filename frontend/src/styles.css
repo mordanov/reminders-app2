@@ -2818,3 +2818,57 @@ select:disabled {
     transition-duration: 0.01ms !important;
   }
 }
+
+.notebook-pages-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.notebook-pages {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  gap: 4px;
+}
+
+.notebook-page-item {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+}
+
+.notebook-page, .notebook-page-action, .notebook-page-add {
+  min-height: 36px;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.notebook-page {
+  padding: 6px 8px;
+  border-bottom: 2px solid transparent;
+}
+
+.notebook-page.is-active {
+  border-bottom-color: var(--olive);
+  font-weight: 700;
+}
+
+.notebook-page-action, .notebook-page-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+}
+
+.notebook-page-action:hover, .notebook-page-add:hover:not(:disabled), .notebook-page:hover {
+  background: var(--olive-soft);
+}
+
+.notebook-page-add:disabled { opacity: 0.45; cursor: not-allowed; }
+.notebook-page-input { width: 120px; min-height: 36px; }

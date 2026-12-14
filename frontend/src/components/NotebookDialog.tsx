@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Image, PencilSimple, TextB, TextItalic, TextStrikethrough, TextUnderline, X } from "@phosphor-icons/react";
+import { Check, Image, PencilSimple, Plus, Trash, TextB, TextItalic, TextStrikethrough, TextUnderline, X } from "@phosphor-icons/react";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { Color } from "@tiptap/extension-color";
 import FontFamily from "@tiptap/extension-font-family";
@@ -12,7 +12,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
-import type { Notebook } from "../types";
+import { ApiError, type Notebook, type NotebookTab, type NotebookUpdate } from "../types";
 
 interface NotebookDialogProps {
   notebook: Notebook;
@@ -49,18 +49,73 @@ export function NotebookDialog({ notebook, open, onOpenChange, onError }: Notebo
   const queryClient = useQueryClient();
   const [title, setTitle] = useState(notebook.title);
   const [editingTitle, setEditingTitle] = useState(false);
+  const [tabs, setTabs] = useState(() => [...notebook.tabs].sort((a, b) => a.position - b.position));
+  const [activeTabId, setActiveTabId] = useState(() => [...notebook.tabs].sort((a, b) => a.position - b.position)[0].id);
+  const [persistedNotebook, setPersistedNotebook] = useState(notebook);
+  const [editingTabId, setEditingTabId] = useState<string | null>(null);
+  const [tabTitle, setTabTitle] = useState("");
+  const tabsRef = useRef(tabs);
+  const activeTabIdRef = useRef(activeTabId);
+  const persistedRef = useRef(notebook);
+  const changingTabRef = useRef(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingRef = useRef<NotebookUpdate | null>(null);
+  const savingRef = useRef(false);
+  const conflictRef = useRef(false);
 
   const updateNotebook = useMutation({
-    mutationFn: (payload: { title?: string; content?: string }) =>
-      api.updateNotebook(notebook, payload),
+    mutationFn: (payload: NotebookUpdate) => api.updateNotebook(persistedRef.current, payload),
     onSuccess: (updated) => {
+      persistedRef.current = updated;
+      setPersistedNotebook(updated);
       queryClient.setQueryData<Notebook[]>(["notebooks"], (prev) =>
         prev?.map((n) => (n.id === updated.id ? updated : n)) ?? [updated],
       );
     },
-    onError,
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        conflictRef.current = true;
+        void queryClient.invalidateQueries({ queryKey: ["notebooks"] });
+      }
+      onError(error);
+    },
   });
+  const mutateAsyncRef = useRef(updateNotebook.mutateAsync);
+  mutateAsyncRef.current = updateNotebook.mutateAsync;
+
+  const drainSaves = useCallback(async () => {
+    if (savingRef.current || conflictRef.current || !pendingRef.current) return;
+    savingRef.current = true;
+    const payload = pendingRef.current;
+    pendingRef.current = null;
+    try {
+      await mutateAsyncRef.current(payload);
+    } catch {
+      // Keep local edits intact; a later edit can retry non-conflict failures.
+      pendingRef.current = Object.assign({}, payload, pendingRef.current);
+      savingRef.current = false;
+      return;
+    }
+    savingRef.current = false;
+    if (!saveTimer.current) void drainSaves();
+  }, []);
+
+  const queueSave = useCallback((payload: NotebookUpdate, debounce = false) => {
+    pendingRef.current = { ...pendingRef.current, ...payload };
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    if (debounce) {
+      saveTimer.current = setTimeout(() => { saveTimer.current = null; void drainSaves(); }, 800);
+    } else {
+      saveTimer.current = null;
+      void drainSaves();
+    }
+  }, [drainSaves]);
+
+  const updateTabs = useCallback((next: NotebookTab[]) => {
+    tabsRef.current = next;
+    setTabs(next);
+    queueSave({ tabs: next }, true);
+  }, [queueSave]);
 
   const editor = useEditor({
     extensions: [
@@ -72,31 +127,59 @@ export function NotebookDialog({ notebook, open, onOpenChange, onError }: Notebo
       Highlight.configure({ multicolor: true }),
       TiptapImage.configure({ inline: false }),
     ],
-    content: notebook.content || "",
+    content: tabs[0].content || "",
     onUpdate({ editor: ed }) {
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(() => {
-        updateNotebook.mutate({ content: ed.getHTML() });
-      }, 800);
+      if (changingTabRef.current) return;
+      updateTabs(tabsRef.current.map((tab) => tab.id === activeTabIdRef.current ? { ...tab, content: ed.getHTML() } : tab));
     },
   });
-
-  useEffect(() => {
-    if (editor && notebook.content !== editor.getHTML()) {
-      editor.commands.setContent(notebook.content || "");
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [notebook.id]);
-
-  useEffect(() => {
-    setTitle(notebook.title);
-  }, [notebook.title]);
 
   useEffect(() => {
     return () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
   }, []);
+
+  const selectTab = (tab: NotebookTab) => {
+    activeTabIdRef.current = tab.id;
+    setActiveTabId(tab.id);
+    if (editor) {
+      changingTabRef.current = true;
+      try { editor.commands.setContent(tab.content); } finally { changingTabRef.current = false; }
+    }
+  };
+
+  const addTab = () => {
+    if (tabsRef.current.length >= 20) return;
+    const bytes = new Uint8Array(16);
+    if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(bytes);
+    else bytes.forEach((_, index) => { bytes[index] = Math.floor(Math.random() * 256); });
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const id = globalThis.crypto?.randomUUID?.() ?? `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    const tab = { id, title: t("notebookTabDefault", { count: tabsRef.current.length + 1 }), content: "", position: tabsRef.current.length };
+    updateTabs([...tabsRef.current, tab]);
+    selectTab(tab);
+  };
+
+  const deleteTab = (id: string) => {
+    const current = tabsRef.current;
+    if (current.length <= 1) return;
+    const index = current.findIndex((tab) => tab.id === id);
+    if (index < 0) return;
+    const next = current.filter((tab) => tab.id !== id).map((tab, position) => ({ ...tab, position }));
+    updateTabs(next);
+    if (activeTabIdRef.current === id) selectTab(next[Math.min(index, next.length - 1)]);
+  };
+
+  const saveTabTitle = () => {
+    const trimmed = tabTitle.trim();
+    if (editingTabId && trimmed) {
+      updateTabs(tabsRef.current.map((tab) => tab.id === editingTabId ? { ...tab, title: trimmed } : tab));
+    }
+    setEditingTabId(null);
+  };
 
   const handlePaste = useCallback(
     (event: React.ClipboardEvent) => {
@@ -118,8 +201,8 @@ export function NotebookDialog({ notebook, open, onOpenChange, onError }: Notebo
 
   const saveTitle = () => {
     const trimmed = title.trim();
-    if (trimmed && trimmed !== notebook.title) {
-      updateNotebook.mutate({ title: trimmed });
+    if (trimmed && trimmed !== persistedRef.current.title) {
+      queueSave({ title: trimmed });
     }
     setEditingTitle(false);
   };
@@ -142,7 +225,7 @@ export function NotebookDialog({ notebook, open, onOpenChange, onError }: Notebo
                     className="notebook-title-input"
                     onChange={(e) => setTitle(e.target.value)}
                     onBlur={saveTitle}
-                    onKeyDown={(e) => { if (e.key === "Enter") saveTitle(); if (e.key === "Escape") { setTitle(notebook.title); setEditingTitle(false); } }}
+                    onKeyDown={(e) => { if (e.key === "Enter") saveTitle(); if (e.key === "Escape") { setTitle(persistedNotebook.title); setEditingTitle(false); } }}
                   />
                 </RadixDialog.Title>
                 <button type="button" className="icon-button icon-button--small" onClick={saveTitle} aria-label={t("save")}>
@@ -152,7 +235,7 @@ export function NotebookDialog({ notebook, open, onOpenChange, onError }: Notebo
             ) : (
               <div className="notebook-title-row">
                 <RadixDialog.Title asChild>
-                  <h2>{notebook.title}</h2>
+                  <h2>{persistedNotebook.title}</h2>
                 </RadixDialog.Title>
                 <button type="button" className="icon-button icon-button--small" onClick={() => setEditingTitle(true)} aria-label={t("edit")}>
                   <PencilSimple aria-hidden="true" />
@@ -162,6 +245,33 @@ export function NotebookDialog({ notebook, open, onOpenChange, onError }: Notebo
             <RadixDialog.Close className="icon-button" aria-label={t("close")}>
               <X aria-hidden="true" />
             </RadixDialog.Close>
+          </div>
+
+          <div className="notebook-pages-bar">
+            <div className="notebook-pages" role="tablist" aria-label={t("notebookTabs")}>
+              {tabs.map((tab) => (
+                <div className="notebook-page-item" role="presentation" key={tab.id}>
+                  {editingTabId === tab.id ? (
+                    <input autoFocus className="notebook-page-input" aria-label={t("renameNotebookTab")}
+                      value={tabTitle} maxLength={100} onChange={(e) => setTabTitle(e.target.value)}
+                      onBlur={saveTabTitle} onKeyDown={(e) => {
+                        if (e.key === "Enter") saveTabTitle();
+                        if (e.key === "Escape") setEditingTabId(null);
+                      }} />
+                  ) : (
+                    <button type="button" role="tab" aria-selected={tab.id === activeTabId}
+                      className={`notebook-page${tab.id === activeTabId ? " is-active" : ""}`}
+                      onClick={() => selectTab(tab)}>{tab.title}</button>
+                  )}
+                  <button type="button" className="notebook-page-action" aria-label={`${t("renameNotebookTab")} ${tab.title}`}
+                    onClick={() => { setTabTitle(tab.title); setEditingTabId(tab.id); }}><PencilSimple aria-hidden="true" /></button>
+                  {tabs.length > 1 && <button type="button" className="notebook-page-action" aria-label={`${t("deleteNotebookTab")} ${tab.title}`}
+                    onClick={() => deleteTab(tab.id)}><Trash aria-hidden="true" /></button>}
+                </div>
+              ))}
+            </div>
+            <button type="button" className="notebook-page-add" aria-label={t("addNotebookTab")}
+              title={t("addNotebookTab")} disabled={tabs.length >= 20} onClick={addTab}><Plus aria-hidden="true" /></button>
           </div>
 
           <div className="notebook-toolbar">

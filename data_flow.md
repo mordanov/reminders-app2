@@ -15,6 +15,11 @@ UUID validation, replacement, compatibility, and version-increment rules; older 
 are hydrated with one tab from their existing content. Migration 0011 must deploy in the same
 release as the tab-aware ORM/API; a migration-only rollout is unsupported because legacy
 content-only writes would leave the backfilled tab content stale.
+The notebook dialog keeps the selected tab and ordered edits locally, debounces full-tab
+updates for 800 ms, and serializes tab and title PATCHes against the latest acknowledged
+notebook version. Successful responses update the notebook cache without replacing newer
+local drafts. A 409 reports the error and invalidates the notebook query while preserving
+local edits and blocking further writes in that editing session.
 
 ## Timed interval contract rollout
 
