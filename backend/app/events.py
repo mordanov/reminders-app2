@@ -73,7 +73,7 @@ class ChangeBroker:
                     await self._connect()
                 assert self.connection is not None
                 await self.connection.execute("SELECT pg_notify($1, $2)", CHANNEL, envelope)
-            except asyncpg.PostgresError, OSError, TimeoutError:
+            except (asyncpg.PostgresError, OSError, TimeoutError):
                 logger.exception("Failed to publish change notification; clients will reconnect")
                 await self._disconnect()
 

@@ -170,7 +170,7 @@ async def update_preferences(
             )
         ).all()
         if len(accessible) != len(set(payload.selected_calendar_ids)):
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "inaccessible calendar")
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "inaccessible calendar")
         preference.selected_calendar_ids = [str(item) for item in payload.selected_calendar_ids]
     if payload.locale is not None:
         preference.locale = payload.locale
@@ -573,7 +573,7 @@ async def update_reminder(
         )
     elif scope == "future":
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "reminder does not belong to a series"
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "reminder does not belong to a series"
         )
     original_due_date = reminder.due_date
     original_due_at = reminder.due_at
@@ -622,11 +622,11 @@ async def update_reminder(
             payload.due_at is not None or payload.ends_at is not None
         ):
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT, "DAY reminder forbids due_at"
+                status.HTTP_422_UNPROCESSABLE_ENTITY, "DAY reminder forbids due_at"
             )
         if item.kind == ReminderKind.DATETIME and payload.due_date is not None:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT, "DATETIME reminder forbids due_date"
+                status.HTTP_422_UNPROCESSABLE_ENTITY, "DATETIME reminder forbids due_date"
             )
         if calendar_changed:
             if payload.tag_ids is None:
@@ -721,7 +721,7 @@ async def delete_reminder(
     if scope == "future":
         if reminder.series_id is None:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT, "reminder does not belong to a series"
+                status.HTTP_422_UNPROCESSABLE_ENTITY, "reminder does not belong to a series"
             )
         targets = list(
             (
@@ -757,7 +757,7 @@ async def update_day_board(
         validate_workday(column.date)
         if seen.intersection(column.reminder_ids):
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
                 "duplicate reminder in board",
             )
         seen.update(column.reminder_ids)
@@ -771,7 +771,7 @@ async def update_day_board(
             )
         ).all()
         if len(reminders) != len(column.reminder_ids):
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid DAY reminder")
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "invalid DAY reminder")
         by_id = {item.id: item for item in reminders}
         for position, reminder_id in enumerate(column.reminder_ids):
             reminder = by_id[reminder_id]
@@ -797,7 +797,7 @@ async def get_week(
     calendar_ids: Annotated[list[uuid.UUID] | None, Query()] = None,
 ) -> WeekOut:
     if week_start.weekday() != 0:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "week_start must be Monday")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "week_start must be Monday")
     end = week_start + timedelta(days=6)
     allowed = accessible_calendars(user.id).subquery()
     conditions = [Reminder.calendar_id.in_(select(allowed.c.id))]
@@ -967,7 +967,7 @@ async def reorder_categories(
         )
     ).all()
     if len(categories) != len(set(payload.ids)):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid category order")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "invalid category order")
     by_id = {item.id: item for item in categories}
     ordered = [by_id[item_id] for item_id in payload.ids]
     for position, category in enumerate(ordered):
@@ -1128,13 +1128,13 @@ async def reorder_floating_tasks(
         )
     ).all()
     if len(items) != len(set(payload.ids)):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid task order")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "invalid task order")
     by_id = {item.id: item for item in items}
     ordered = [by_id[item_id] for item_id in payload.ids]
     grouping = {(item.calendar_id, item.category_id) for item in ordered}
     if len(grouping) > 1:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
             "ordered tasks must share calendar and category",
         )
     for item in ordered:
@@ -1304,7 +1304,7 @@ async def get_month(
             raise ValueError
     except (ValueError, IndexError) as exc:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "year_month must be YYYY-MM"
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "year_month must be YYYY-MM"
         ) from exc
     month_start = date(year, month, 1)
     next_month = date(year + (month // 12), (month % 12) + 1, 1)
@@ -1348,7 +1348,7 @@ async def get_week_note(
     user: CurrentUser,
 ) -> WeekNoteOut:
     if week_start.weekday() != 0:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "week_start must be Monday")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "week_start must be Monday")
     note = await session.scalar(
         select(WeekNote).where(WeekNote.owner_id == user.id, WeekNote.week_start == week_start)
     )
@@ -1363,7 +1363,7 @@ async def upsert_week_note(
     user: CurrentUser,
 ) -> WeekNoteOut:
     if week_start.weekday() != 0:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "week_start must be Monday")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "week_start must be Monday")
     note = await session.scalar(
         select(WeekNote).where(WeekNote.owner_id == user.id, WeekNote.week_start == week_start)
     )

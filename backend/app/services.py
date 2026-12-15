@@ -81,7 +81,7 @@ def normalize_due_at(
 ) -> datetime:
     if value.tzinfo is None or value.utcoffset() is None:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "due_at must include an explicit UTC offset"
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "due_at must include an explicit UTC offset"
         )
     local = value.astimezone(ZoneInfo(timezone_name))
     if not allow_sunday:
@@ -97,7 +97,7 @@ def weekly_due_at(value: datetime, week_offset: int, timezone_name: str) -> date
     round_trip = occurrence.astimezone(zone).replace(tzinfo=None)
     if round_trip != wall_clock:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
             "weekly copy falls in a daylight-saving time gap",
         )
     validate_workday(round_trip.date())
@@ -140,7 +140,7 @@ def recurrence_dates_through(start: date, period: RecurrencePeriod, end: date) -
     for index in range(MAX_RECURRENCE_OCCURRENCES + 1):
         try:
             candidate = recurrence_due_date(start, period, index)
-        except OverflowError, ValueError:
+        except (OverflowError, ValueError):
             return dates
         if candidate > end:
             if not dates:
@@ -167,7 +167,7 @@ def recurrence_due_at(
     round_trip = result.astimezone(zone).replace(tzinfo=None)
     if round_trip != wall_clock:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
             "recurring copy falls in a daylight-saving time gap",
         )
     return result
@@ -305,7 +305,7 @@ async def validate_tag_ids(
     session: AsyncSession, calendar_id: uuid.UUID, tag_ids: list[uuid.UUID]
 ) -> list[Tag]:
     if len(set(tag_ids)) != len(tag_ids):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "tag IDs must be unique")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "tag IDs must be unique")
     if not tag_ids:
         return []
     tags = (
@@ -318,7 +318,7 @@ async def validate_tag_ids(
         )
     ).all()
     if len(tags) != len(tag_ids):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid calendar tag")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "invalid calendar tag")
     return list(tags)
 
 
@@ -433,5 +433,5 @@ async def require_category(
         )
     )
     if category is None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "category not available")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "category not available")
     return category
